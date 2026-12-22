@@ -314,7 +314,7 @@ contract IndependentPool is IIndependentPool {
         state.reserves[i] = uint128(P.settled(x, a, f));
         state.reserves[j] = uint128(y - b * D);
         current[i] += k.pll;
-        if ((x + a * D - 25 * k.pll) * (y - b * D) < x * y || uint256(state.reserves[i]) * state.reserves[j] < x * y) {
+        if ((x + a * D - 25 * a * f) * (y - b * D) < x * y || uint256(state.reserves[i]) * state.reserves[j] < x * y) {
             revert LimitViolation();
         }
         emit Swap(id, state.epoch, order.payer, asset(i), a, b, order.ui, [k.lp, k.pol, k.pll, k.ui]);

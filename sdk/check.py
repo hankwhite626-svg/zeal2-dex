@@ -30,3 +30,29 @@ assert paid_limits(38836) == (2000 * 10**9, 14 * 10**17)
 assert paid_limits(38833) == paid_limits(42) == (0, 0)
 assert pol_output(100, [(100*D, 100*D)]) == 49
 assert pol_output(100, [(100*D, 100*D)] * 2) == 32
+
+# Check the current fee allocation independently from Solidity.
+from collections import defaultdict
+def rows_of(name, width):
+    raw = Path("test/fixtures/" + name + ".bin").read_bytes()
+    assert len(raw) % (32 * width) == 0
+    for offset in range(0, len(raw), 32 * width):
+        yield [int.from_bytes(raw[j:j+32], "big")
+               for j in range(offset, offset + 32 * width, 32)]
+
+for _, _, amount, _, rate, ui, _, *parts in rows_of("quotes", 11):
+    if rate in (20, 50, 100):
+        assert [100 * x for x in parts] == [
+            amount * rate * 25 * pct for pct in (90, 6, 4 - 2 * ui, 2 * ui)
+        ]
+posted = defaultdict(int)
+for i, (asset, amount, rate, ui, pol, total) in enumerate(rows_of("postings-a", 6)):
+    assert ui in (0, 1) and rate in (1, 5, 20, 50, 100)
+    # The two retired tiers are archived mathematical controls.
+    pct = 6 if rate >= 20 else (12 if ui else 16)
+    assert 100 * pol == amount * rate * 25 * pct
+    key = (i >= 1020, asset)
+    posted[key] += pol
+    assert total == posted[key]
+assert i + 1 == 2193
+print("Fee allocation and 2193 cumulative posting vectors passed")

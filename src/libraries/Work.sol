@@ -35,7 +35,7 @@ library Work {
     function limit(uint256 x, uint256 y, uint256 ceiling, uint256 impact) internal pure returns (uint256 n) {
         if (x == 0 || y == 0) return 0;
         n = 10000 * x * impact / (P.D * 9950 * (10000 - impact));
-        uint256 cap = (type(uint128).max - x) / (P.D - 250);
+        uint256 cap = (type(uint128).max - x) / (P.D - 125);
         if (n > cap) n = cap;
         if (ceiling < y / P.D && y > P.D * (ceiling + 1)) {
             cap = (10000 * x * (ceiling + 1) - 1) / (9950 * (y - P.D * (ceiling + 1)));

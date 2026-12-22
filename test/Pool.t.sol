@@ -111,8 +111,8 @@ contract PoolTest is PoolFixture {
         uint256 beforeToken = token.balanceOf(address(d));
         d.swap(p, false, 100, 90, 1, false);
         LocalAccount memory l = p.account(address(this));
-        require(l.state.reserves[0] == 274975000 && l.state.reserves[1] == 910 * 250000);
-        require(l.current[0] == 5000 && l.tags[0] == 230000 && l.ordinary == 1000);
+        require(l.state.reserves[0] == 274987500 && l.state.reserves[1] == 910 * 250000);
+        require(l.current[0] == 2500 && l.tags[0] == 240000 && l.ordinary == 1000);
         require(address(p).balance == 1099 && token.balanceOf(address(p)) == 910);
         require(token.balanceOf(address(d)) == beforeToken + 90);
     }
@@ -172,12 +172,12 @@ contract ExitTest is PoolFixture {
         d.swap(p, false, 100, 90, 1, false);
         Exit memory e = request(k, 1000);
         (uint256[2] memory paid, uint256[2] memory tail, bool closes) = p.quoteExit(address(this), 1, 1000);
-        require(closes && paid[0] == 1099 && paid[1] == 910 && tail[0] == 225000 && tail[1] == 0);
+        require(closes && paid[0] == 1099 && paid[1] == 910 && tail[0] == 237500 && tail[1] == 0);
         uint256 before = address(this).balance;
         p.exitSelf(e);
         LocalAccount memory l = p.account(address(this));
         require(address(this).balance == before + 1099 && token.balanceOf(address(this)) == 910);
-        require(l.prior[0] == 230000 && l.tags[0] == 230000 && l.current[0] == 0 && l.state.status == 2);
+        require(l.prior[0] == 240000 && l.tags[0] == 240000 && l.current[0] == 0 && l.state.status == 2);
         d.seed(p, k, 1, 1000, false);
         vm.expectRevert(abi.encodeWithSelector(ILog.StaleEpoch.selector, e.pool));
         p.exitSelf(e);
@@ -187,7 +187,7 @@ contract ExitTest is PoolFixture {
         e.epoch = 2;
         p.exitSelf(e);
         l = p.account(address(this));
-        require(l.prior[0] == 460000 && l.tags[0] == 210000 && address(p).balance == 1);
+        require(l.prior[0] == 480000 && l.tags[0] == 230000 && address(p).balance == 1);
     }
 
     function testSecondLegRollback() external {
@@ -259,10 +259,10 @@ contract ExitTest is PoolFixture {
     function testPermanentPairing() external {
         p = d.create(k, false);
         d.seed(p, k, 0, 1000000, false);
-        d.swap(p, false, 100000, 90495, 80, false);
+        d.swap(p, false, 100000, 90495, 40, false);
         require(p.account(address(this)).state.pll == 0);
-        uint256 b = uint256(1099900) * 99500 / (909505 + 99500);
-        d.swap(p, true, 100000, b, 80, false);
+        uint256 b = uint256(1099950) * 99500 / (909505 + 99500);
+        d.swap(p, true, 100000, b, 40, false);
         LocalAccount memory l = p.account(address(this));
         require(l.state.pll > 0 && l.state.pol == 0);
         p.exitSelf(request(k, 1000000));
@@ -307,15 +307,15 @@ contract PairingTest is PoolFixture {
     function testPriorRequiresRelease() external {
         p = d.create(k, false);
         d.seed(p, k, 0, 1000000, false);
-        d.swap(p, false, 100000, 90495, 80, false);
+        d.swap(p, false, 100000, 90495, 40, false);
         p.exitSelf(request(k, 1000000));
         d.seed(p, k, 1, 1000000, false);
-        d.swap(p, true, 100000, 90495, 80, false);
+        d.swap(p, true, 100000, 90495, 40, false);
         LocalAccount memory before = p.account(address(this));
-        require(before.prior[0] == 5000000 && before.current[1] == 5000000 && before.state.pll == 0);
-        uint256 b = uint256(909505) * 99500 / (1099900 + 99500);
+        require(before.prior[0] == 2500000 && before.current[1] == 2500000 && before.state.pll == 0);
+        uint256 b = uint256(909505) * 99500 / (1099950 + 99500);
         // The test manager supplies authorization. Oracle qualification is tested separately.
-        d.swap(p, true, 100000, b, 80, true);
+        d.swap(p, true, 100000, b, 40, true);
         LocalAccount memory afterPair = p.account(address(this));
         require(afterPair.state.pll > 0 && afterPair.prior[0] < before.prior[0] && afterPair.current[0] == 0);
     }

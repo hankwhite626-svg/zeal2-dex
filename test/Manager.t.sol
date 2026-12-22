@@ -326,16 +326,16 @@ contract SettlementTest is ManagerSetup {
         require(f.input == 100 && f.output == 90 && f.refund == 0);
         require(z.balanceOf(address(this)) == tokens + 90 && z.balanceOf(address(pool)) == 910);
         LocalAccount memory l = pool.account(address(this));
-        require(l.state.reserves[0] == 274990000 && l.state.reserves[1] == 227500000);
-        require(l.current[0] == 2000 && l.tags[0] == 242000);
-        require(m.uiCredit(address(this), address(0)) == 2000 && m.unbatched(address(0)) == 6000);
+        require(l.state.reserves[0] == 274995000 && l.state.reserves[1] == 227500000);
+        require(l.current[0] == 1000 && l.tags[0] == 246000);
+        require(m.uiCredit(address(this), address(0)) == 1000 && m.unbatched(address(0)) == 3000);
         require(address(pool).balance == 1099);
         (uint256 actual, uint256 ticks, uint256 extra, bool covered) = m.custody(address(0));
         require(covered && extra == 0 && actual == 300 ether + 1 && ticks == actual * 250000);
         pool.exitSelf(Exit(id, 1, 1000, [uint256(1099), 910], false, address(this), END));
         l = pool.account(address(this));
         require(
-            l.ordinary == 0 && l.state.status == 2 && l.prior[0] == 242000 && l.current[0] == 0 && l.tags[0] == 242000
+            l.ordinary == 0 && l.state.status == 2 && l.prior[0] == 246000 && l.current[0] == 0 && l.tags[0] == 246000
         );
         require(address(this).balance == funds + 999 && z.balanceOf(address(this)) == tokens + 1000);
         require(address(pool).balance == 0 && z.balanceOf(address(pool)) == 0);
@@ -343,8 +343,8 @@ contract SettlementTest is ManagerSetup {
         reopen.previousEpoch = 1;
         (, uint64 epoch,) = m.seedPool{value: 1000}(reopen);
         require(epoch == 2 && m.poolAddress(id) == address(pool) && data.code.length == 0);
-        require(pool.account(address(this)).prior[0] == 242000 && m.unbatched(address(0)) == 6000);
-        require(m.uiCredit(address(this), address(0)) == 2000 && vm.getNonce(address(m)) == nonce);
+        require(pool.account(address(this)).prior[0] == 246000 && m.unbatched(address(0)) == 3000);
+        require(m.uiCredit(address(this), address(0)) == 1000 && vm.getNonce(address(m)) == nonce);
     }
 
     function testExactOutputAndRefund() external {
@@ -368,8 +368,8 @@ contract SettlementTest is ManagerSetup {
         Fill memory f = m.swapExactIn(trade(20, true, 100, 90));
         require(f.output == 90 && address(this).balance == native + 90 && z.balanceOf(address(this)) == tokens - 100);
         require(
-            z.balanceOf(address(m)) == 1 && m.uiCredit(address(this), address(z)) == 2000
-                && m.unbatched(address(z)) == 6000
+            z.balanceOf(address(m)) == 1 && m.uiCredit(address(this), address(z)) == 1000
+                && m.unbatched(address(z)) == 3000
         );
         require(address(m).balance == 300 ether && address(pool).balance == 910);
     }
@@ -418,7 +418,7 @@ contract ManagerBoundaryTest is ManagerSetup {
         s.amounts = [uint256(100000), 100000];
         m.seedPool{value: 100000}(s);
         vm.etch(data, hex"00");
-        m.swapExactIn{value: 3000}(trade(100, false, 3000, 1));
+        m.swapExactIn{value: 6000}(trade(100, false, 6000, 1));
         require(m.uiCredit(address(this), address(0)) == 300000);
         uint256 before = address(this).balance;
         require(m.claimUI(address(0)) == 1 && address(this).balance == before + 1);
@@ -463,15 +463,15 @@ contract ManagerBoundaryTest is ManagerSetup {
         require(f.output == expected);
         LocalAccount memory l = IIndependentPool(m.poolAddress(id)).account(address(this));
         require(
-            l.state.reserves[0] == 100000 * 250000 + input * 249500
+            l.state.reserves[0] == 100000 * 250000 + input * 249750
                 && l.state.reserves[1] == (100000 - expected) * 250000
         );
-        require(l.current[0] == input * 100);
+        require(l.current[0] == input * (ui ? 50 : 100));
         require(
-            m.unbatched(address(0)) == input * (ui ? 300 : 400)
-                && m.uiCredit(address(this), address(0)) == (ui ? input * 100 : 0)
+            m.unbatched(address(0)) == input * 150
+                && m.uiCredit(address(this), address(0)) == (ui ? input * 50 : 0)
         );
-        require((address(m).balance - 300 ether) * 250000 == input * 400 + l.tags[0]);
+        require((address(m).balance - 300 ether) * 250000 == input * (ui ? 200 : 150) + l.tags[0]);
         require(m.poolAddress(id).balance + address(m).balance == 300 ether + 100000 + input);
     }
 }

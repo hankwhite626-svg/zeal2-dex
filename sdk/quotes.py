@@ -17,7 +17,7 @@ def quote(x, y, fee, specified, *, exact_out=False):
     else:
         a = specified
         b = y*a*h // (10_000*x+D*a*h)
-    if b == 0 or a > M//D or x+a*(D-5*fee) > M:
+    if b == 0 or a > M//D or x+a*(D-5*(fee//2)) > M:
         raise ValueError("Zero output or capacity exceeded")
     return a, b
 

@@ -131,7 +131,7 @@ contract AutomationTest is ManagerSetup {
         logs.recordLogs();
         m.swapExactIn{value: 100}(t);
         result(Outcome.Complete);
-        require(observer.calls() == 1 && observer.seen() == 0 && observer.live() == 6000);
+        require(observer.calls() == 1 && observer.seen() == 0 && observer.live() == 3000);
         uint256 seq = observer.seq();
         address[3] memory candidates;
         uint256[3] memory empty;
@@ -142,9 +142,9 @@ contract AutomationTest is ManagerSetup {
         require(observer.digest() == keccak256(abi.encode(w)));
         m.swapExactIn{value: 100}(t);
         require(
-            observer.calls() == 2 && observer.seen() == 6000 && observer.live() == 12000 && observer.seq() == seq + 1
+            observer.calls() == 2 && observer.seen() == 3000 && observer.live() == 6000 && observer.seq() == seq + 1
         );
-        require(m.uiCredit(address(this), address(0)) == 4000);
+        require(m.uiCredit(address(this), address(0)) == 2000);
     }
 
     function testDistinctNonCoreCandidates() external {
@@ -168,7 +168,7 @@ contract AutomationTest is ManagerSetup {
         bytes32 context = keccak256(abi.encodeCall(IUser.swapExactIn, (t)));
         Witness memory w = Witness(observer.seq(), context, address(this), assets, empty);
         require(keccak256(abi.encode(w)) == observer.digest());
-        require(m.unbatched(address(second)) == 6000 && m.unbatched(address(first)) == 0);
+        require(m.unbatched(address(second)) == 3000 && m.unbatched(address(first)) == 0);
     }
 
     function testRevertExhaustionAndReturnBounds() external {
@@ -179,12 +179,12 @@ contract AutomationTest is ManagerSetup {
             Fill memory f = m.swapExactIn{value: 100}(trade(20, false, 100, 1));
             result(Outcome.Skipped);
             require(f.output > 0 && z.balanceOf(address(this)) == tokens + f.output);
-            require(m.unbatched(address(0)) == 6000 * i && m.uiCredit(address(this), address(0)) == 2000 * i);
+            require(m.unbatched(address(0)) == 3000 * i && m.uiCredit(address(this), address(0)) == 1000 * i);
             if (i <= 3) require(observer.calls() == 0);
         }
         observer.setMode(0);
         m.swapExactIn{value: 100}(trade(20, false, 100, 1));
-        require(observer.seen() == 36000 && observer.live() == 42000);
+        require(observer.seen() == 18000 && observer.live() == 21000);
     }
 
     function testLowParentGasSkipsChild() external {
@@ -213,7 +213,7 @@ contract AutomationTest is ManagerSetup {
             logs.recordLogs();
             m.swapExactIn{value: 100}(trade(20, false, 100, 1));
             result(Outcome.Deferred);
-            require(m.unbatched(address(0)) == 6000 * i && observer.calls() == i);
+            require(m.unbatched(address(0)) == 3000 * i && observer.calls() == i);
         }
     }
 
@@ -224,7 +224,7 @@ contract AutomationTest is ManagerSetup {
         caller.compose{value: 100}(m, z, type(uint256).max);
         require(observer.calls() == 0 && m.unbatched(address(0)) == 0);
         caller.compose{value: 100}(m, z, 1);
-        require(observer.calls() == 2 && observer.actor() == address(caller) && observer.seen() == 8000);
+        require(observer.calls() == 2 && observer.actor() == address(caller) && observer.seen() == 3000);
         (uint256 free, uint256 due,) = m.gasAccount(address(caller));
         require(free == 300 ether && due == 0);
     }

@@ -60,7 +60,7 @@ contract CompositionTest is ManagerSetup {
         require(
             address(this).balance == before - 19 && address(caller).balance == 0 && z.balanceOf(address(caller)) == 0
         );
-        require(m.unbatched(address(0)) == 8000 && m.unbatched(address(z)) == 36000);
+        require(m.unbatched(address(0)) == 3000 && m.unbatched(address(z)) == 13500);
         require(address(p).balance == 1099 && address(q).balance == 919);
         require(z.balanceOf(address(p)) == 910 && z.balanceOf(address(q)) == 1089);
         (uint256 free, uint256 due,) = m.gasAccount(address(caller));
@@ -107,7 +107,7 @@ contract CompositionTest is ManagerSetup {
         (uint128 minted, uint256[2] memory cost) = m.addLiquidity{value: 100}(order);
         require(minted == 90 && cost[0] == 99 && cost[1] == 82);
         (uint256[2] memory out, uint256[2] memory tails, bool closes) = p.quoteExit(address(this), 1, 1090);
-        require(closes && tails[0] == 240000 && tails[1] == 0);
+        require(closes && tails[0] == 245000 && tails[1] == 0);
         uint256[2] memory paid = m.removeLiquidity(Exit(id, 1, 1090, out, false, address(this), END));
         require(paid[0] == 1198 && paid[1] == 992);
     }
@@ -160,14 +160,14 @@ contract MatrixTest is ManagerSetup {
         require(result.input == amount && result.output == out && result.refund == (exactOut && !reverse ? 3 : 0));
         require(address(this).balance == (reverse ? before + out : before - amount));
         require(z.balanceOf(address(this)) == (reverse ? tokens - amount : tokens + out));
-        uint256 units = amount * fee;
+        uint256 units = amount * fee / 2;
         LocalAccount memory end = p.account(address(this));
         require(
             end.state.reserves[i] == x0 + 250000 * amount - 5 * units && end.state.reserves[1 - i] == y0 - 250000 * out
         );
-        require(end.current[i] == units && end.tags[i] == (250000 - 4 * units % 250000) % 250000);
+        require(end.current[i] == (ui ? units : 2 * units) && end.tags[i] == (250000 - (ui ? 4 : 3) * units % 250000) % 250000);
         require(m.uiCredit(address(this), t.hop.assetIn) == (ui ? units : 0));
-        require(m.unbatched(t.hop.assetIn) == units * (ui ? 3 : 4));
+        require(m.unbatched(t.hop.assetIn) == units * 3);
         (uint256 actual, uint256 ticks, uint256 surplus, bool covered) = m.custody(t.hop.assetIn);
         require(covered && ticks == actual * 250000 && surplus == 0);
     }

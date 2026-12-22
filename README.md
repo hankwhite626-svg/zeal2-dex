@@ -40,13 +40,13 @@ The percentages below are shares of collected trading fees, not additional swap 
 
 | Recipient | UI beneficiary selected | No UI beneficiary |
 | --- | ---: | ---: |
-| All existing liquidity shares, including permanent shares | 80% | 80% |
-| Core protocol-owned liquidity (POL) | 12% | 16% |
-| Pool permanent liquidity (PLL) | 4% | 4% |
-| Selected UI beneficiary | 4% | 0% |
+| All existing liquidity shares, including permanent shares | 90% | 90% |
+| Core protocol-owned liquidity (POL) | 6% | 6% |
+| Pool permanent liquidity (PLL) | 2% | 4% |
+| Selected UI beneficiary | 2% | 0% |
 | **Total** | **100%** | **100%** |
 
-The 80% share accrues to all existing liquidity shares proportionally. The separate 4% allocation grows permanent liquidity in the individual pool; core POL targets the two core pairs.
+All existing LP shares earn the 90% allocation proportionally. When the UI address is zero, its 2% goes to permanent liquidity in the originating pool. Core POL receives 6% in both cases and targets equal value in the two core pools.
 
 See [protocol details](docs/protocol.md), [interfaces](docs/integration-11.8/abi/), and [manager function coverage](docs/testnet-prep/manager-abi.md).
 

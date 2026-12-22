@@ -8,7 +8,7 @@ The candidate implements the four public interfaces listed under the ABI directo
 
 ## Economics
 
-The supported fee tiers are 100, 50 and 20 basis points, with 50 basis points for core pools. 80% of trading fees is distributed proportionally to all existing liquidity shares, including permanent liquidity shares. The remaining trading fees are allocated to core POL (12%), pool permanent liquidity (4%) and an explicitly selected UI beneficiary (4%). Without a UI beneficiary, core POL receives 16% and the UI share is zero. The separate 4% pool permanent liquidity allocation is distinct from the 80% earned proportionally by all existing liquidity shares. There is no pool-creation fee.
+The supported fee tiers are 100, 50 and 20 basis points, with 50 basis points for core pools. All outstanding LP shares, including permanent shares, earn 90% of every swap fee pro rata. Core POL receives 6% and targets equal value in the two core pools. With a UI beneficiary, the originating pool receives 2% for permanent liquidity and the UI operator receives 2%. With a zero UI address, including internal POL swaps, 4% goes to the originating pool and the UI receives nothing. There is no pool-creation fee.
 
 Core permanent liquidity targets the native iKAS/ZEAL2 and IGRA/ZEAL2 pairs. Optional automation can process eligible core assets; a token without supported price evidence is isolated without affecting ordinary user swaps and LP exits. Non-core conversion remains unimplemented. No recovery, sweep or future upgrade is assumed for isolated assets.
 

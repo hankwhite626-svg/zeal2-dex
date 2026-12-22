@@ -35,8 +35,9 @@ library PoolMath {
     function fees(uint256 a, uint256 f, bool ui) internal pure returns (Fees memory) {
         checkFee(f);
         if (a > M / D) revert ILog.Capacity();
-        uint256 z = a * f;
-        return Fees(20 * z, ui ? 3 * z : 4 * z, z, ui ? z : 0);
+        // Every supported fee tier is even. One unit is exactly 2% of the fee in ticks.
+        uint256 z = a * (f / 2);
+        return Fees(45 * z, 3 * z, ui ? z : 2 * z, ui ? z : 0);
     }
 
     // Check the closing reserve before multiplying the net input by y.
@@ -44,7 +45,7 @@ library PoolMath {
         checkFee(f);
         if (a == 0 || x == 0) revert ILog.LimitViolation();
         if (x > M || a > M / D) revert ILog.Capacity();
-        r = x + a * (D - 5 * f);
+        r = x + a * (D - 5 * (f / 2));
         if (r > M) revert ILog.Capacity();
     }
 

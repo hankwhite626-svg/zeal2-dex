@@ -270,7 +270,7 @@ contract PriceOracle {
         uint256 fee = h.feeBps;
         uint256 d = PoolMath.D;
         uint256 cap = 10000 * x * impact / (d * (10000 - fee) * (10000 - impact));
-        if (amount > cap || amount > (type(uint128).max - x) / (d - 5 * fee)) return (0, 5);
+        if (amount > cap || amount > (type(uint128).max - x) / (d - 5 * (fee / 2))) return (0, 5);
         uint256 net = amount * (d - 25 * fee);
         uint256 output = y * net / (x + net) / d;
         if (output == 0) return (0, 7);
@@ -281,6 +281,7 @@ contract PriceOracle {
         if (local.prior[0] != 0 || local.prior[1] != 0 || local.current[i] > type(uint256).max - amount * fee) {
             return (0, 7);
         }
+        // Internal conversions have no UI recipient, so the pool keeps 4% for PLL.
         local.current[i] += amount * fee;
         PoolMath.Mint memory paired =
             PoolMath.mint(p.reserves[0], p.reserves[1], p.supply, local.current[0], local.current[1], false);

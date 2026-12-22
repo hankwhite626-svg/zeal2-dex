@@ -31,7 +31,7 @@ contract AccountingFixture is ManagerAccounting {
         uint256 a = msg.value;
         b = P.exactIn(l.state.reserves[0], l.state.reserves[1], a, k.feeBps);
         uint32 old = l.tags[0];
-        (uint256 retained,) = P.feeTag(old, 4 * a * k.feeBps);
+        (uint256 retained,) = P.feeTag(old, (ui == address(0) ? 3 : 4) * a * (k.feeBps / 2));
         arm(op, k, [a - retained, uint256(0)], 0);
         (uint32 next, uint256 fee) = pool.swapLocal{value: a - retained}(
             op, HopOrder(Hop(k.asset0, k.asset1, k.feeBps, 1), a, b, false, msg.sender, ui, false, old)
@@ -92,8 +92,8 @@ contract AccountingTest {
     function testTwoPoolClaim() external {
         Key memory other = Key(address(0), address(token), 100);
         addPool(other);
-        uint256 a = manager.trade{value: 3000}(k, address(this));
-        uint256 b = manager.trade{value: 1500}(other, address(this));
+        uint256 a = manager.trade{value: 6000}(k, address(this));
+        uint256 b = manager.trade{value: 3000}(other, address(this));
         require(token.balanceOf(address(this)) == a + b);
         require(manager.uiCredit(address(this), address(0)) == 300000);
         require(manager.unbatched(address(0)) == 900000);
@@ -107,7 +107,7 @@ contract AccountingTest {
     function testNoUIAndTagCarry() external {
         manager.trade{value: 100}(k, address(0));
         manager.trade{value: 100}(k, address(0));
-        require(address(manager).balance == 1 && manager.unbatched(address(0)) == 40000);
+        require(address(manager).balance == 1 && manager.unbatched(address(0)) == 15000);
         vm.expectRevert(abi.encodeWithSelector(ILog.NoProgress.selector));
         manager.claimUI(address(0));
         vm.deal(address(manager), 0);

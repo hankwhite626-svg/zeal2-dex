@@ -50,12 +50,49 @@ contract MathTest {
         }
     }
 
+    function testFuzzFeeSplit(uint96 raw, uint8 tier, bool ui) external pure {
+        uint256 a = uint256(raw) + 1;
+        uint256[3] memory rates = [uint256(20), 50, 100];
+        uint256 f = rates[tier % 3];
+        P.Fees memory k = P.fees(a, f, ui);
+        uint256 total = a * f * 25;
+        require(k.lp * 100 == total * 90 && k.pol * 100 == total * 6);
+        require(k.pll * 100 == total * (ui ? 2 : 4) && k.ui * 100 == total * (ui ? 2 : 0));
+        require(k.lp + k.pol + k.pll + k.ui == total);
+        require(P.settled(D, a, f) + k.pol + k.pll + k.ui == D + a * D);
+    }
+
+    function settledForTest(uint256 x, uint256 a, uint256 f) external pure returns (uint256) {
+        return P.settled(x, a, f);
+    }
+
+    function testFeeCapacityEdgeEveryTier() external view {
+        uint256[3] memory rates = [uint256(20), 50, 100];
+        uint256 x = M / 2;
+        for (uint256 i; i < rates.length; ++i) {
+            uint256 f = rates[i];
+            uint256 retained = D - 5 * (f / 2);
+            uint256 a = (M - x) / retained;
+            require(P.settled(x, a, f) == x + a * retained);
+            try this.settledForTest(x, a + 1, f) {
+                revert();
+            } catch (bytes memory e) {
+                require(bytes4(e) == ILog.Capacity.selector);
+            }
+            for (uint256 j; j < 2; ++j) {
+                P.Fees memory k = P.fees(M / D, f, j == 1);
+                require(k.lp + k.pol + k.pll + k.ui == (M / D) * f * 25);
+                require(k.lp * 100 == (M / D) * f * 25 * 90);
+            }
+        }
+    }
+
     function testRoundingAndClosure() external pure {
         P.Mint memory m = P.mint(D, 10000 * D, 100, D, 100 * D, true);
         require(m.shares == 1 && m.x == D && m.y == 100 * D);
         require(P.excessPpm(m.x, D, 100, 1) == 990000);
         uint256 r = P.settled(1000 * D, 100, 50);
-        require(P.payout(r, 1000, 1000) == 1099 && r % D == 225000);
+        require(P.payout(r, 1000, 1000) == 1099 && r % D == 237500);
         require(P.exactIn(1000000 * D, 4000000 * D, 1, 20) == 3);
         require(P.exactIn(1000 * D, 1000 * D, 1000, 100) == 497);
     }
@@ -115,7 +152,7 @@ contract TagHandler {
 
     function accrue(uint128 raw) external {
         uint256 a = uint256(raw) % (type(uint128).max / 250000);
-        uint256 shared = 4 * a * 100;
+        uint256 shared = 4 * a * 50;
         (uint256 units, uint256 next) = P.feeTag(tag, shared);
         require(units <= a && units * 250000 + tag == shared + next);
         local += a * 250000 - shared;

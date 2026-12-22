@@ -180,7 +180,12 @@ contract InventoryTest is Inventory {
             P.Fees memory f = r[2] < 20
                 ? P.Fees(20 * unit, (4 - r[3]) * unit, unit, r[3] * unit)
                 : P.fees(r[1], r[2], r[3] != 0);
-            require(f.lp == 20 * unit && f.pll == unit && f.ui == r[3] * unit && f.pol == r[4]);
+            if (r[2] >= 20) {
+                require(f.lp == 45 * unit / 2 && f.pll == (2 - r[3]) * unit / 2 && f.ui == r[3] * unit / 2);
+            } else {
+                require(f.lp == 20 * unit && f.pll == unit && f.ui == r[3] * unit);
+            }
+            require(f.pol == r[4]);
             require(f.lp + f.pll + f.ui + f.pol == 25 * unit);
             // Separate replay namespaces for observed and recomputed input scenarios.
             if (i >= 1020) asset = address(uint160(asset) ^ 1);

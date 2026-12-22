@@ -28,17 +28,21 @@ contract OpeningTest is ManagerSetup {
     }
 
     function testMixedAssetsRemainIndependent() external {
-        vm.deal(address(this), 3000000 ether);
+        vm.deal(address(this), 5000000 ether);
         DonationToken unpriced = new DonationToken();
-        unpriced.mint(address(this), 3000000 ether);
-        unpriced.approve(address(m), 3000000 ether);
+        unpriced.mint(address(this), 5000000 ether);
+        unpriced.approve(address(m), 5000000 ether);
         Seed memory s = seed(100);
         s.key.asset1 = address(unpriced);
         s.amounts = [uint256(1000000 ether), 1000000 ether];
         (bytes32 id,, uint128 minted) = m.seedPool{value: 1000000 ether}(s);
         Add memory add = Add(id, 1, [uint256(1 ether), 1 ether], 1, [uint32(0), 0], address(this), END);
         (uint128 more,) = m.addLiquidity{value: 1 ether}(add);
-        Trade memory t = trade(100, true, 1250000 ether, 1);
+        // Smallest input earning at least 2,000 base-asset units of POL at 100 bps.
+        uint256 input = (2000 ether * D + 149) / 150;
+        uint256 earned = input * 150;
+        require(earned >= 2000 ether * D && earned - 150 < 2000 ether * D);
+        Trade memory t = trade(100, true, input, 1);
         t.hop.assetIn = address(unpriced);
         t.ui = address(0);
         m.swapExactIn(t);
@@ -47,7 +51,7 @@ contract OpeningTest is ManagerSetup {
         hints.assets[0] = address(unpriced);
         (uint256 value, bool canOpen, uint8 reason) = pol.preview(hints);
         require(value == 0 && !canOpen && reason == 8);
-        require(m.unbatched(address(unpriced)) == 2000 ether * D);
+        require(m.unbatched(address(unpriced)) == earned);
         t.hop.assetIn = address(0);
         t.hop.assetOut = address(unpriced);
         m.swapExactIn{value: t.specified}(t);
@@ -56,9 +60,9 @@ contract OpeningTest is ManagerSetup {
         IIndependentPool pool = IIndependentPool(m.poolAddress(id));
         uint256[2] memory out = pool.exitSelf(Exit(id, 1, minted + more, [uint256(1), 1], false, address(this), END));
         require(out[0] > 0 && out[1] > 0 && pool.account(address(this)).ordinary == 0);
-        require(m.unbatched(address(unpriced)) == 2000 ether * D && m.unbatched(address(0)) == 2000 ether * D);
+        require(m.unbatched(address(unpriced)) == earned && m.unbatched(address(0)) == earned);
         (uint256 base, uint256 ticks, uint256 surplus, bool covered) = m.custody(address(unpriced));
-        require(covered && ticks == 2000 ether * D && base == 2000 ether && surplus == 0);
+        require(covered && ticks == ((earned + D - 1) / D) * D && base == (earned + D - 1) / D && surplus == 0);
     }
 
     function testPreviewCandidateBounds() external {

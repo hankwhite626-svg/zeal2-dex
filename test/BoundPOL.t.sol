@@ -33,6 +33,11 @@ contract BoundPOLTest is ManagerSetup {
     IPOLManager pol;
     IIndependentPool ordinary;
     uint256 constant D = 250000;
+    // At 100 bps, each input base unit contributes exactly 150 ticks to POL.
+    // Round up the input, retaining the sub-wei POL balance in all checks.
+    uint256 constant ONE = (1 ether * D + 149) / 150;
+    uint256 constant TWO = (2 ether * D + 149) / 150;
+    uint256 constant OPEN = (2000 ether * D + 149) / 150;
 
     function peer(string memory name, address home) internal returns (address result) {
         bytes memory init = bytes.concat(vm.getCode(name), abi.encode(home));
@@ -49,7 +54,7 @@ contract BoundPOLTest is ManagerSetup {
         bindings.hashes[1] = bindings.oracle.codehash;
         m = PoolManager(payable(deploy(plan, bindings)));
         pol = IPOLManager(bindings.pol);
-        vm.deal(address(this), 4000000 ether);
+        vm.deal(address(this), 10000000 ether);
         x.approve(address(m), 900);
         z.mint(address(this), 3000000 ether);
         z.approve(address(m), 3000000 ether);
@@ -72,54 +77,55 @@ contract BoundPOLTest is ManagerSetup {
     }
 
     function testAutomaticOpeningCutoffAndNoRepeat() external {
-        spend(1225000 ether);
+        spend(OPEN - 25000 ether);
         spend(20000 ether);
         spend(5000 ether);
-        require(nativeStock() == 0 && m.unbatched(address(0)) == 2000 ether * D);
-        spend(625 ether);
-        require(nativeStock() == 2000 ether * D && m.unbatched(address(0)) == 1 ether * D);
+        require(nativeStock() == 0 && m.unbatched(address(0)) == OPEN * 150);
+        spend(ONE);
+        require(nativeStock() == OPEN * 150 && m.unbatched(address(0)) == ONE * 150);
         (uint256 inProcess, uint256 ready) = pol.stock(address(0));
-        require(inProcess == 2000 ether * D && ready == 0);
+        require(inProcess == OPEN * 150 && ready == 0);
         for (uint256 i; i < 6; ++i) {
             pol.processPOL();
         }
-        require(nativeStock() == 2001 ether * D && m.unbatched(address(0)) == 0);
+        require(nativeStock() == (OPEN + ONE) * 150 && m.unbatched(address(0)) == 0);
         (uint256 base, uint256 assigned, uint256 extra, bool covered) = m.custody(address(0));
-        require(covered && extra == 0 && base * D == assigned && base == 2301 ether);
+        require(covered && extra == 0 && base * D == assigned && base == 2301 ether + 1);
     }
 
     function testPublicTriggerAndNoDoubleCommit() external {
-        spend(1250000 ether);
+        spend(OPEN);
         Hints memory hints;
         vm.prank(address(1234));
         require(pol.processPOLWithHints(hints) == Outcome.Complete);
-        require(nativeStock() == 2000 ether * D && m.unbatched(address(0)) == 0);
+        require(nativeStock() == OPEN * 150 && m.unbatched(address(0)) == 0);
         require(pol.processPOLWithHints(hints) == Outcome.Deferred);
-        require(nativeStock() == 2000 ether * D);
+        require(nativeStock() == OPEN * 150);
         (,,, bool covered) = m.custody(address(0));
         require(covered);
     }
 
     function testUnsupportedSuggestionCannotVetoOpening() external {
-        spend(1250000 ether);
+        spend(OPEN);
         Hints memory h;
         h.assets = new address[](1);
         h.assets[0] = address(0xabc);
         require(pol.processPOLWithHints(h) == Outcome.Complete);
         (uint256 native,) = pol.stock(address(0));
         (uint256 other,) = pol.stock(address(0xabc));
-        require(native == 2000 ether * D && other == 0);
+        require(native == OPEN * 150 && other == 0);
     }
 
     function testNoEvidenceAboveMinimumCannotBlockCore() external {
         DonationToken token = new DonationToken();
-        token.mint(address(this), 1500000 ether);
+        // Fund both the initial deposit and the larger swap needed to earn 600 iKAS-equivalent tokens.
+        token.mint(address(this), 2000000 ether);
         token.approve(address(m), type(uint256).max);
         Seed memory s = seed(100);
         s.key = Key(address(0), address(token), 100);
         s.amounts = [uint256(1000000 ether), 1000000 ether];
         m.seedPool{value: 1000000 ether}(s);
-        Trade memory t = trade(100, true, 500000 ether, 1);
+        Trade memory t = trade(100, true, 1000000 ether, 1);
         t.hop.assetIn = address(token);
         t.ui = address(0);
         lowerReserve(200 ether);
@@ -132,15 +138,15 @@ contract BoundPOLTest is ManagerSetup {
         for (uint256 i; i < 6; ++i) {
             pol.processPOLWithHints(hints);
         }
-        require(m.unbatched(address(token)) == 800 ether * D);
+        require(m.unbatched(address(token)) == 600 ether * D);
         (uint256 f, uint256 due,) = m.gasAccount(address(this));
         require(f == 100 ether && due == 0);
-        spend(1250 ether);
+        spend(TWO);
         pol.processPOLWithHints(hints);
         (f, due,) = m.gasAccount(address(this));
         require(f == 102 ether && due == 0);
         (uint256 actual, uint256 assigned,, bool covered) = m.custody(address(token));
-        require(covered && actual == 800 ether && assigned == m.unbatched(address(token)));
+        require(covered && actual == 600 ether && assigned == m.unbatched(address(token)));
     }
 
     function testNoDirectAuthority() external {
@@ -175,29 +181,29 @@ contract BoundPOLTest is ManagerSetup {
 
     function testDirectRefillCutoffAndInclusiveThreshold() external {
         lowerReserve(1 ether);
-        spend(1250 ether);
+        spend(TWO);
         (uint256 free,,) = m.gasAccount(address(this));
-        require(free == 299 ether && m.unbatched(address(0)) == 2 ether * D);
+        require(free == 299 ether && m.unbatched(address(0)) == TWO * 150);
         require(pol.processPOL() == Outcome.Complete);
         (uint256 afterRefill, uint256 due,) = m.gasAccount(address(this));
-        require(afterRefill == 300 ether && due == 0 && m.unbatched(address(0)) == 1 ether * D);
+        require(afterRefill == 300 ether && due == 0 && m.unbatched(address(0)) == TWO * 150 - 1 ether * D);
         require(nativeStock() == 0);
         lowerReserve(1 ether - 1);
         pol.processPOL();
-        require(m.unbatched(address(0)) == 1 ether * D);
+        require(m.unbatched(address(0)) == TWO * 150 - 1 ether * D);
     }
 
     function testUnpaidWorkSurvivesPriceGateAndEmptyReserve() external {
         ReserveVm(address(vm)).txGasPrice(1101 gwei);
         lowerReserve(300 ether);
-        spend(187500 ether);
-        spend(1250000 ether);
+        spend(500000 ether);
+        spend(OPEN);
         (uint256 free, uint256 due,) = m.gasAccount(address(this));
         require(free == 300 ether && due == 0);
         for (uint256 i; i < 6; ++i) {
             pol.processPOL();
         }
-        require(nativeStock() == 2000 ether * D && m.unbatched(address(0)) == 0);
+        require(nativeStock() == OPEN * 150 && m.unbatched(address(0)) == 0);
         (free, due,) = m.gasAccount(address(this));
         require(free == 300 ether && due == 0);
     }
@@ -205,7 +211,7 @@ contract BoundPOLTest is ManagerSetup {
     function testDepletedReserveLowVolumeRecovery() external {
         lowerReserve(300 ether);
         for (uint256 i = 1; i <= 300; ++i) {
-            spend(625 ether);
+            spend(ONE);
             pol.processPOL();
             (uint256 free, uint256 due,) = m.gasAccount(address(this));
             require(free == i * 1 ether && due == 0);
@@ -215,14 +221,14 @@ contract BoundPOLTest is ManagerSetup {
     }
 
     function testProcessingRefillAndNoDoubleDebit() external {
-        spend(1250000 ether);
+        spend(OPEN);
         pol.processPOL();
         pol.processPOL();
         lowerReserve(20 ether);
         require(pol.processPOL() == Outcome.Complete);
         (uint256 free, uint256 due,) = m.gasAccount(address(this));
         (uint256 remaining, uint256 ready) = pol.stock(address(0));
-        require(free == 300 ether && due == 0 && remaining == 1980 ether * D && ready == 0);
+        require(free == 300 ether && due == 0 && remaining == OPEN * 150 - 20 ether * D && ready == 0);
         pol.processPOL();
         require(nativeStock() == remaining);
         (uint256 actual, uint256 assigned, uint256 surplus, bool ok) = m.custody(address(0));
@@ -231,10 +237,10 @@ contract BoundPOLTest is ManagerSetup {
 
     function testBoundWorkSurvivesCreationDataLoss() external {
         vm.etch(vm.computeCreateAddress(address(m), 1), "");
-        spend(1250000 ether);
+        spend(OPEN);
         require(pol.processPOL() == Outcome.Complete);
         (uint256 ticks,) = pol.stock(address(0));
-        require(ticks == 2000 ether * D);
+        require(ticks == OPEN * 150);
     }
 
     function testPermanentPeerLoss() external {
@@ -246,17 +252,17 @@ contract BoundPOLTest is ManagerSetup {
     }
 
     function loss(address target) private {
-        spend(1250000 ether);
+        spend(OPEN);
         pol.processPOL();
         pol.processPOL();
-        require(nativeStock() == 2000 ether * D);
+        require(nativeStock() == OPEN * 150);
         vm.etch(target, "");
         bytes32 id = m.poolId(address(0), address(z), 100);
         Add memory add =
             Add(id, 1, [uint256(1000 ether), 1000 ether], 1, [uint32(1000000), 1000000], address(this), END);
         (uint128 minted,) = m.addLiquidity{value: 1000 ether}(add);
-        spend(625 ether);
-        require(m.unbatched(address(0)) == 1 ether * D);
+        spend(ONE);
+        require(m.unbatched(address(0)) == ONE * 150);
         Trade memory t = trade(100, true, 1 ether, 100 ether);
         m.swapExactOut(t);
         Exit memory e = Exit(id, 1, minted, [uint256(1), 1], false, address(this), END);
@@ -288,7 +294,7 @@ contract BoundPOLTest is ManagerSetup {
 
     function threeStreams(uint256 divisor) private {
         x.mint(address(this), 4000000 ether);
-        z.mint(address(this), 6000000 ether);
+        z.mint(address(this), 8000000 ether);
         x.approve(address(m), type(uint256).max);
         z.approve(address(m), type(uint256).max);
         ReserveVm clock = ReserveVm(address(vm));
@@ -304,15 +310,15 @@ contract BoundPOLTest is ManagerSetup {
         s.key = address(x) < address(z) ? Key(address(x), address(z), 100) : Key(address(z), address(x), 100);
         s.amounts = [uint256(1000000 ether), 1000000 ether];
         m.seedPool(s);
-        Trade memory t = trade(100, true, 2000000 ether / divisor, 1);
+        Trade memory t = trade(100, true, 5335000 ether / divisor, 1);
         t.ui = address(0);
         m.swapExactIn(t);
         t.hop = Hop(address(x), address(z), 100, 1);
-        t.specified = 600000 ether / divisor;
+        t.specified = 1600000 ether / divisor;
         m.swapExactIn(t);
-        spend(625000 ether / divisor);
+        spend(1670000 ether / divisor);
         require(pol.reserved()[0] == 0);
-        require(m.unbatched(address(0)) == 1000 ether * D / divisor);
+        require(m.unbatched(address(0)) == 1002 ether * D / divisor);
         for (uint256 i; i < 20; ++i) {
             pol.processPOL();
         }
@@ -324,7 +330,7 @@ contract BoundPOLTest is ManagerSetup {
         );
         address[3] memory assets = [address(0), address(x), address(z)];
         uint256[3] memory assigned = [l[0], l[2], l[1] + l[3]];
-        uint256[3] memory expected = [uint256(1000 ether) * D, 960 ether * D, 3200 ether * D];
+        uint256[3] memory expected = [uint256(1002 ether) * D, 960 ether * D, 3201 ether * D];
         for (uint256 i; i < 3; ++i) {
             (uint256 processing, uint256 ready) = pol.stock(assets[i]);
             require(processing + ready + assigned[i] + m.unbatched(assets[i]) == expected[i] / divisor);
@@ -375,15 +381,15 @@ contract BoundPOLTest is ManagerSetup {
             uint256 n = uint256(raw) + j + 100;
             Trade memory t = trade(100, false, n, 1);
             if (j % 2 == 0) t.ui = address(0);
-            else ui += n * 100;
+            else ui += n * 50;
             supplied += n;
             received += m.swapExactIn{value: n}(t).output;
             require(address(this).balance + supplied == native && z.balanceOf(address(this)) == tokens + received);
             require(m.uiCredit(address(this), address(0)) == ui);
-            require(m.unbatched(address(0)) + ui == supplied * 400 && nativeStock() == 0);
+            require(m.unbatched(address(0)) == supplied * 150 && nativeStock() == 0);
             LocalAccount memory l = ordinary.account(address(this));
-            require(l.current[0] == supplied * 100 && l.ordinary == 1000000 ether);
-            require(l.state.reserves[0] == 1000000 ether * D + supplied * (D - 500));
+            require(l.current[0] == supplied * 100 - ui && l.ordinary == 1000000 ether);
+            require(l.state.reserves[0] == 1000000 ether * D + supplied * (D - 250));
             require(l.state.reserves[1] == (1000000 ether - received) * D);
             require(address(ordinary).balance + address(m).balance == 1000300 ether + supplied);
             (uint256 base, uint256 ticks, uint256 extra, bool ok) = m.custody(address(0));
@@ -394,23 +400,23 @@ contract BoundPOLTest is ManagerSetup {
     }
 
     function testAggregatedOpeningsAndOuterRollback() external {
-        spend(1250000 ether);
+        spend(OPEN);
         try this.commitThenFail() {
             revert();
         } catch (bytes memory reason) {
             require(keccak256(reason) == keccak256(abi.encodeWithSignature("Error(string)", "undo")));
         }
-        require(nativeStock() == 0 && m.unbatched(address(0)) == 2000 ether * D);
+        require(nativeStock() == 0 && m.unbatched(address(0)) == OPEN * 150);
         require(pol.processPOL() == Outcome.Complete);
-        spend(1250000 ether);
+        spend(OPEN);
         for (uint256 i; i < 6; ++i) {
             pol.processPOL();
         }
-        require(nativeStock() == 4000 ether * D && m.unbatched(address(0)) == 0);
+        require(nativeStock() == OPEN * 300 && m.unbatched(address(0)) == 0);
     }
 
     function commitThenFail() external {
-        require(pol.processPOL() == Outcome.Complete && nativeStock() == 2000 ether * D);
+        require(pol.processPOL() == Outcome.Complete && nativeStock() == OPEN * 150);
         revert("undo");
     }
 }

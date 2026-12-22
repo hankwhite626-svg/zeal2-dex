@@ -68,14 +68,14 @@ contract CreationTest {
         require(m.poolAddress(keccak256(abi.encode(fresh))) == address(0));
         require(m.trade{value: 100}(ordinary, address(this)) == 90);
         LocalAccount memory l = p.account(address(this));
-        require(l.current[0] == 5000 && l.tags[0] == 230000 && l.state.reserves[0] == 274975000);
-        require(m.uiCredit(address(this), address(0)) == 5000 && m.unbatched(address(0)) == 15000);
+        require(l.current[0] == 2500 && l.tags[0] == 240000 && l.state.reserves[0] == 274987500);
+        require(m.uiCredit(address(this), address(0)) == 2500 && m.unbatched(address(0)) == 7500);
         uint256 opening = address(this).balance;
         p.exitSelf(
             Exit(keccak256(abi.encode(ordinary)), 1, 1000, [uint256(1099), 910], false, address(this), type(uint64).max)
         );
         require(address(this).balance == opening + 1099 && t.balanceOf(address(this)) == 1000);
-        require(p.account(address(this)).prior[0] == 230000);
+        require(p.account(address(this)).prior[0] == 240000);
         z.mint(address(m), 10);
         m.localDeposit{value: 10}(reserved);
         require(
