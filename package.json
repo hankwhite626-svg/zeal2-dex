@@ -1,0 +1,1 @@
+{"name":"zeal2-local","private":true,"devDependencies":{"@ethereumjs/evm":"10.2.0","@ethereumjs/tx":"10.2.0","@ethereumjs/vm":"10.2.0","@foundry-rs/forge-linux-amd64":"1.7.1","solc":"0.8.30"}}

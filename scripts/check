@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+sha256sum -c tools.sha256
+sha256sum -c fixtures.sha256
+forge=node_modules/@foundry-rs/forge-linux-amd64/bin/forge
+"$forge" --version
+.work/solc --version
+node scripts/abi.mjs
+python3 -B sdk/check.py
+"$forge" build --sizes --offline
+python3 -B scripts/interfaces.py
+python3 -B scripts/manager_abi.py
+"$forge" test --offline

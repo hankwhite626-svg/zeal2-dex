@@ -1,0 +1,10 @@
+.work/
+node_modules/
+out/
+cache/
+broadcast/
+.env*
+*.log
+
+__pycache__/
+*.pyc

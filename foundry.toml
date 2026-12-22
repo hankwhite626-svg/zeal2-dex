@@ -1,0 +1,20 @@
+[profile.default]
+src = "src"
+test = "test"
+libs = []
+solc = ".work/solc"
+auto_detect_solc = false
+offline = true
+evm_version = "cancun"
+optimizer = true
+optimizer_runs = 1
+via_ir = true
+bytecode_hash = "none"
+fs_permissions = [{ access = "read", path = "./test/fixtures" }]
+[fuzz]
+runs = 1024
+seed = "0x5a45414c32"
+[invariant]
+runs = 128
+depth = 64
+fail_on_revert = true

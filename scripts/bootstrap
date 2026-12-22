@@ -1,0 +1,7 @@
+#!/bin/bash
+set -euo pipefail
+mkdir -p .work
+npm ci --ignore-scripts --no-audit --no-fund --cache .work/npm
+curl -fsSL 'https://binaries.soliditylang.org/linux-amd64/solc-linux-amd64-v0.8.30+commit.73712a01' -o .work/solc
+sha256sum -c tools.sha256
+chmod +x .work/solc
