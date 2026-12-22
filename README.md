@@ -13,10 +13,40 @@ This repository contains the current smart-contract candidate, public interfaces
 
 - Independent constant-product liquidity pools; each swap is a single directed hop through PoolManager.
 - Fee tiers: 1%, 0.5%, and 0.2%; core pools use 0.5%. No pool creation fee.
-- When a UI beneficiary is designated, trading fees are distributed 80% to LPs, 12% to core protocol-owned liquidity, 4% to pool permanent liquidity, and 4% to the UI beneficiary. Without one, the UI portion accrues to core POL.
 - Core POL targets native iKAS/ZEAL2 and IGRA/ZEAL2. Optional, bounded automation preserves user swap and independent exit rights.
 - No protocol Router, upgrade administrator, or privileged emergency manager is provided by the candidate.
 - Market execution protections remain in effect. Non-core inventory conversion is not implemented; isolated balances may remain unprocessed indefinitely.
+
+### Architecture
+
+```mermaid
+flowchart TD
+    User["Trader or liquidity provider"] --> PM["PoolManager"]
+    PM --> Pool["IndependentPool (one per pool key)"]
+    PM --> POL["POLManager"]
+    POL --> Inventory["Inventory and paid work"]
+    POL --> Oracle["PriceOracle (core pool observations)"]
+    Oracle -. reads .-> Pool
+    POL -. optional settlement .-> PM
+    Inventory --> Core["Core permanent liquidity"]
+    Pool --> LP["Liquidity-share accounting and exits"]
+```
+
+The diagram is a conceptual overview, not an execution call graph. Optional POL work is bounded and does not replace ordinary user swaps or LP exits.
+
+### Trading fee distribution
+
+The percentages below are shares of collected trading fees, not additional swap fees.
+
+| Recipient | UI beneficiary selected | No UI beneficiary |
+| --- | ---: | ---: |
+| All existing liquidity shares, including permanent shares | 80% | 80% |
+| Core protocol-owned liquidity (POL) | 12% | 16% |
+| Pool permanent liquidity (PLL) | 4% | 4% |
+| Selected UI beneficiary | 4% | 0% |
+| **Total** | **100%** | **100%** |
+
+The 80% share accrues to all existing liquidity shares proportionally. The separate 4% allocation grows permanent liquidity in the individual pool; core POL targets the two core pairs.
 
 See [protocol details](docs/protocol.md), [interfaces](docs/integration-11.8/abi/), and [manager function coverage](docs/testnet-prep/manager-abi.md).
 
