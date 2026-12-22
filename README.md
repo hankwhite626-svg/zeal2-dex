@@ -9,6 +9,19 @@ An immutable, permissionless decentralized exchange designed for IGRA with indep
 
 This repository contains the current smart-contract candidate, public interfaces, SDK, regression tests, and reproducible build configuration. It is not a production release. Do not use these contracts to custody real assets.
 
+## Project status
+
+| Milestone | Status |
+| --- | --- |
+| Protocol specification | [Draft 8](docs/specifications/README.md) |
+| Smart contract development | In development |
+| Local regression tests | 141 passed, 0 failed, 0 skipped (source revision [1ee1650](https://github.com/hankwhite626-svg/zeal2-dex/commit/1ee1650a9e664343c71612ca35c6b95fa4245348)) |
+| Testnet validation | Preparation; live validation not yet completed |
+| Independent security audit | Pending |
+| Mainnet deployment | Not deployed |
+
+The English Markdown specification is maintained in ten chapters. It describes the pinned source revision and acceptance criteria; it is not a completed network validation or audit report.
+
 ## Protocol
 
 - Independent constant-product liquidity pools; each swap is a single directed hop through PoolManager.
@@ -48,7 +61,7 @@ The percentages below are shares of collected trading fees, not additional swap 
 
 All existing LP shares earn the 90% allocation proportionally. When the UI address is zero, its 2% goes to permanent liquidity in the originating pool. Core POL receives 6% in both cases and targets equal value in the two core pools.
 
-See [protocol details](docs/protocol.md), [interfaces](docs/integration-11.8/abi/), and [manager function coverage](docs/testnet-prep/manager-abi.md).
+See the [full Draft 8 protocol specification](docs/specifications/README.md), [protocol details](docs/protocol.md), [interfaces](docs/integration-11.8/abi/), and [manager function coverage](docs/testnet-prep/manager-abi.md).
 
 ## Build and test
 
