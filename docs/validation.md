@@ -19,3 +19,16 @@ The extended local suite includes 240 price and route comparisons, nine extreme 
 The gas-report run returned 141 passes and 33 failures. The 33 reproduced under call isolation. A zero-price control reproduced 28 failure signatures. Four tests require transient state across calls. One test combines a priced preview and isolated execution. A separate context probe observed the changed price and lifetime. These diagnostics do not turn the instrumented failures into passes.
 
 Static review remains open. Formal coverage is incomplete. Local tests and bounded assertions do not establish safety for every input, token or network. There is no independent audit, release authorization or network acceptance.
+
+## Local equivalence checks
+
+| Stream | Completed | Total gas | Paid iKAS | Final free iKAS |
+|---|---:|---:|---:|---:|
+| Continuous | 10,000 | 2,135,220,268 | 24.112168 | 299.022662 |
+| Recurring | 10,000 | 2,145,512,094 | 34.177096 | 299.517194 |
+| Mixed | 3,000 | 2,028,578,294 | 0.000321534 | 299.999678466 |
+| Separate low-price control | 1,875 | 576,560,466 | 0.021420576 | 299.978579424 |
+
+During the mixed sequence, 300 new IDs generated 30,000 native coins. Service payments totaled 7,500 and protocol income totaled 22,500. The manager ledger was reconciled after each operation.
+
+The two long market streams showed 30 and 46 amount differences relative to R4. The 76 targeted records comprise 32 sales and 44 permanent mints. In paired local controls, matching each engine's post-receipt reserve path to the other engine's actual reimbursement schedule removed every observed amount difference. The same controls reproduced all 13 changes in refill or accounting work at the inclusive 299 boundary. These additional interventions are diagnostic only. No production parameter changed. All figures describe simulated local activity.

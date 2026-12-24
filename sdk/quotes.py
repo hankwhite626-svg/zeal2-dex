@@ -1,4 +1,4 @@
-"""Draft 9 single-pool integer quotes. Supply a verified active pool at one block."""
+"""Draft 10 single-pool integer quotes. Supply a verified active pool at one block."""
 from math import isqrt
 
 D = 250_000
