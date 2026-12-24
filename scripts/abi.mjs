@@ -9,11 +9,11 @@ const result=JSON.parse(solc.compile(JSON.stringify({language:'Solidity',sources
   settings:{outputSelection:{'*':{'*':['abi','evm.methodIdentifiers']}}}})))
 assert(!result.errors?.some(e=>e.severity==='error'))
 const outputs=result.contracts[source]
-const counts={IPoolManager:20,IIndependentPool:11,IPOLManager:7,IPriceOracle:4}
+const counts={IPoolManager:21,IIndependentPool:12,IPOLManager:7,IPriceOracle:8}
 const selectors=new Set()
 const rows=['Contract\tSelector\tSignature']
 const topics=new Set()
-const directory='docs/integration-11.8/abi/'
+const directory='docs/abi/'
 const emit=(name,text)=>{
   if(process.argv[2]==='--write')fs.writeFileSync(directory+name,text)
   else assert.equal(fs.readFileSync(directory+name,'utf8'),text,name)
@@ -35,9 +35,9 @@ for(const [name,count] of Object.entries(counts)){
   }
   emit(name+'.json',JSON.stringify(abi,null,2)+'\n')
 }
-assert.equal(selectors.size,42)
+assert.equal(selectors.size,48)
 assert(!outputs.IRouter)
-assert.equal(topics.size,28)
+assert.equal(topics.size,29)
 emit('selectors.tsv',rows.join('\n')+'\n')
 emit('events.tsv','Topic\tSignature\n'+[...topics].sort().join('\n')+'\n')
-console.log('Integration 11.8 ABI verified: 42 distinct selectors and 28 event topics')
+console.log('Draft 10 ABI verified: 48 distinct selectors and 29 event topics')

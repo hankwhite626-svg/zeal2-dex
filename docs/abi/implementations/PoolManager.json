@@ -1,5 +1,80 @@
 [
   {
+    "inputs": [
+      {
+        "components": [
+          {
+            "internalType": "address",
+            "name": "igra",
+            "type": "address"
+          },
+          {
+            "internalType": "address",
+            "name": "zeal",
+            "type": "address"
+          },
+          {
+            "internalType": "address",
+            "name": "nativeDonor",
+            "type": "address"
+          },
+          {
+            "internalType": "address",
+            "name": "igraDonor",
+            "type": "address"
+          },
+          {
+            "internalType": "address",
+            "name": "zealDonor",
+            "type": "address"
+          },
+          {
+            "internalType": "uint256[4]",
+            "name": "amounts",
+            "type": "uint256[4]"
+          }
+        ],
+        "internalType": "struct Activation.Plan",
+        "name": "plan",
+        "type": "tuple"
+      },
+      {
+        "components": [
+          {
+            "internalType": "uint256",
+            "name": "chain",
+            "type": "uint256"
+          },
+          {
+            "internalType": "address",
+            "name": "manager",
+            "type": "address"
+          },
+          {
+            "internalType": "address",
+            "name": "pol",
+            "type": "address"
+          },
+          {
+            "internalType": "address",
+            "name": "oracle",
+            "type": "address"
+          },
+          {
+            "internalType": "bytes32[4]",
+            "name": "hashes",
+            "type": "bytes32[4]"
+          }
+        ],
+        "internalType": "struct PoolManager.Bindings",
+        "name": "peers",
+        "type": "tuple"
+      }
+    ],
+    "stateMutability": "nonpayable",
+    "type": "constructor"
+  },
+  {
     "inputs": [],
     "name": "BadPayment",
     "type": "error"
@@ -311,49 +386,6 @@
       {
         "indexed": true,
         "internalType": "bytes32",
-        "name": "job",
-        "type": "bytes32"
-      },
-      {
-        "indexed": true,
-        "internalType": "address",
-        "name": "payee",
-        "type": "address"
-      },
-      {
-        "indexed": false,
-        "internalType": "uint256",
-        "name": "units",
-        "type": "uint256"
-      },
-      {
-        "indexed": false,
-        "internalType": "uint256",
-        "name": "cost",
-        "type": "uint256"
-      },
-      {
-        "indexed": false,
-        "internalType": "uint256",
-        "name": "freeAfter",
-        "type": "uint256"
-      },
-      {
-        "indexed": false,
-        "internalType": "uint256",
-        "name": "dueAfter",
-        "type": "uint256"
-      }
-    ],
-    "name": "GasCredit",
-    "type": "event"
-  },
-  {
-    "anonymous": false,
-    "inputs": [
-      {
-        "indexed": true,
-        "internalType": "bytes32",
         "name": "operation",
         "type": "bytes32"
       },
@@ -464,69 +496,6 @@
       }
     ],
     "name": "Liquidity",
-    "type": "event"
-  },
-  {
-    "anonymous": false,
-    "inputs": [
-      {
-        "indexed": true,
-        "internalType": "address",
-        "name": "asset",
-        "type": "address"
-      },
-      {
-        "indexed": false,
-        "internalType": "uint256",
-        "name": "actualBase",
-        "type": "uint256"
-      },
-      {
-        "indexed": false,
-        "internalType": "uint256",
-        "name": "assignedBase",
-        "type": "uint256"
-      },
-      {
-        "indexed": false,
-        "internalType": "uint32",
-        "name": "tag",
-        "type": "uint32"
-      }
-    ],
-    "name": "LocalBacking",
-    "type": "event"
-  },
-  {
-    "anonymous": false,
-    "inputs": [
-      {
-        "indexed": true,
-        "internalType": "bytes32",
-        "name": "operation",
-        "type": "bytes32"
-      }
-    ],
-    "name": "LocalEnd",
-    "type": "event"
-  },
-  {
-    "anonymous": false,
-    "inputs": [
-      {
-        "indexed": true,
-        "internalType": "bytes32",
-        "name": "operation",
-        "type": "bytes32"
-      },
-      {
-        "indexed": false,
-        "internalType": "bool",
-        "name": "direct",
-        "type": "bool"
-      }
-    ],
-    "name": "LocalOpen",
     "type": "event"
   },
   {
@@ -731,6 +700,61 @@
       }
     ],
     "name": "Registered",
+    "type": "event"
+  },
+  {
+    "anonymous": false,
+    "inputs": [
+      {
+        "indexed": true,
+        "internalType": "bytes32",
+        "name": "job",
+        "type": "bytes32"
+      },
+      {
+        "indexed": true,
+        "internalType": "address",
+        "name": "payer",
+        "type": "address"
+      },
+      {
+        "indexed": false,
+        "internalType": "uint256",
+        "name": "measured",
+        "type": "uint256"
+      },
+      {
+        "indexed": false,
+        "internalType": "uint256",
+        "name": "units",
+        "type": "uint256"
+      },
+      {
+        "indexed": false,
+        "internalType": "uint256",
+        "name": "calculated",
+        "type": "uint256"
+      },
+      {
+        "indexed": false,
+        "internalType": "uint256",
+        "name": "actual",
+        "type": "uint256"
+      },
+      {
+        "indexed": false,
+        "internalType": "bool",
+        "name": "sent",
+        "type": "bool"
+      },
+      {
+        "indexed": false,
+        "internalType": "uint256",
+        "name": "freeAfter",
+        "type": "uint256"
+      }
+    ],
+    "name": "Reimbursed",
     "type": "event"
   },
   {
@@ -1021,112 +1045,14 @@
     "type": "event"
   },
   {
-    "inputs": [
-      {
-        "internalType": "address",
-        "name": "owner",
-        "type": "address"
-      }
-    ],
-    "name": "account",
-    "outputs": [
-      {
-        "components": [
-          {
-            "components": [
-              {
-                "components": [
-                  {
-                    "internalType": "address",
-                    "name": "asset0",
-                    "type": "address"
-                  },
-                  {
-                    "internalType": "address",
-                    "name": "asset1",
-                    "type": "address"
-                  },
-                  {
-                    "internalType": "uint16",
-                    "name": "feeBps",
-                    "type": "uint16"
-                  }
-                ],
-                "internalType": "struct Key",
-                "name": "key",
-                "type": "tuple"
-              },
-              {
-                "internalType": "uint64",
-                "name": "epoch",
-                "type": "uint64"
-              },
-              {
-                "internalType": "uint8",
-                "name": "status",
-                "type": "uint8"
-              },
-              {
-                "internalType": "uint128[2]",
-                "name": "reserves",
-                "type": "uint128[2]"
-              },
-              {
-                "internalType": "uint128",
-                "name": "supply",
-                "type": "uint128"
-              },
-              {
-                "internalType": "uint128",
-                "name": "pol",
-                "type": "uint128"
-              },
-              {
-                "internalType": "uint128",
-                "name": "pll",
-                "type": "uint128"
-              }
-            ],
-            "internalType": "struct Pool",
-            "name": "state",
-            "type": "tuple"
-          },
-          {
-            "internalType": "uint128",
-            "name": "ordinary",
-            "type": "uint128"
-          },
-          {
-            "internalType": "uint256[2]",
-            "name": "current",
-            "type": "uint256[2]"
-          },
-          {
-            "internalType": "uint256[2]",
-            "name": "prior",
-            "type": "uint256[2]"
-          },
-          {
-            "internalType": "uint32[2]",
-            "name": "tags",
-            "type": "uint32[2]"
-          }
-        ],
-        "internalType": "struct LocalAccount",
-        "name": "",
-        "type": "tuple"
-      }
-    ],
-    "stateMutability": "view",
+    "inputs": [],
+    "name": "activate",
+    "outputs": [],
+    "stateMutability": "payable",
     "type": "function"
   },
   {
     "inputs": [
-      {
-        "internalType": "bytes32",
-        "name": "op",
-        "type": "bytes32"
-      },
       {
         "components": [
           {
@@ -1166,11 +1092,11 @@
           }
         ],
         "internalType": "struct Add",
-        "name": "a",
+        "name": "p",
         "type": "tuple"
       }
     ],
-    "name": "addLocal",
+    "name": "addLiquidity",
     "outputs": [
       {
         "internalType": "uint128",
@@ -1189,76 +1115,88 @@
   {
     "inputs": [
       {
-        "internalType": "bytes32",
-        "name": "expected",
-        "type": "bytes32"
+        "internalType": "address",
+        "name": "token",
+        "type": "address"
       }
     ],
-    "name": "coreWindow",
+    "name": "availableIncome",
     "outputs": [
       {
-        "internalType": "uint128[3]",
-        "name": "info",
-        "type": "uint128[3]"
+        "internalType": "uint256",
+        "name": "",
+        "type": "uint256"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "address",
+        "name": "asset",
+        "type": "address"
+      }
+    ],
+    "name": "claimUI",
+    "outputs": [
+      {
+        "internalType": "uint256",
+        "name": "base",
+        "type": "uint256"
+      }
+    ],
+    "stateMutability": "nonpayable",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "bytes32",
+        "name": "ticket",
+        "type": "bytes32"
       },
       {
-        "components": [
-          {
-            "internalType": "uint64",
-            "name": "epoch",
-            "type": "uint64"
-          },
-          {
-            "internalType": "uint64",
-            "name": "time",
-            "type": "uint64"
-          },
-          {
-            "internalType": "uint64[2]",
-            "name": "high",
-            "type": "uint64[2]"
-          },
-          {
-            "internalType": "uint256[2]",
-            "name": "low",
-            "type": "uint256[2]"
-          }
-        ],
-        "internalType": "struct Sample",
-        "name": "cursor",
-        "type": "tuple"
+        "internalType": "uint256[3]",
+        "name": "ticks",
+        "type": "uint256[3]"
+      }
+    ],
+    "name": "commitIncome",
+    "outputs": [],
+    "stateMutability": "nonpayable",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "address",
+        "name": "asset",
+        "type": "address"
+      }
+    ],
+    "name": "custody",
+    "outputs": [
+      {
+        "internalType": "uint256",
+        "name": "actualBase",
+        "type": "uint256"
       },
       {
-        "components": [
-          {
-            "internalType": "uint64",
-            "name": "epoch",
-            "type": "uint64"
-          },
-          {
-            "internalType": "uint64",
-            "name": "time",
-            "type": "uint64"
-          },
-          {
-            "internalType": "uint64[2]",
-            "name": "high",
-            "type": "uint64[2]"
-          },
-          {
-            "internalType": "uint256[2]",
-            "name": "low",
-            "type": "uint256[2]"
-          }
-        ],
-        "internalType": "struct Sample",
-        "name": "first",
-        "type": "tuple"
+        "internalType": "uint256",
+        "name": "assignedTicks",
+        "type": "uint256"
       },
       {
-        "internalType": "uint64",
-        "name": "latest",
-        "type": "uint64"
+        "internalType": "uint256",
+        "name": "surplusBase",
+        "type": "uint256"
+      },
+      {
+        "internalType": "bool",
+        "name": "covered",
+        "type": "bool"
       }
     ],
     "stateMutability": "view",
@@ -1268,213 +1206,28 @@
     "inputs": [
       {
         "internalType": "bytes32",
-        "name": "op",
+        "name": "operation",
         "type": "bytes32"
-      },
-      {
-        "internalType": "uint64",
-        "name": "epoch",
-        "type": "uint64"
-      },
-      {
-        "internalType": "uint256[2]",
-        "name": "budgetTicks",
-        "type": "uint256[2]"
-      },
-      {
-        "internalType": "uint32[2]",
-        "name": "oldTags",
-        "type": "uint32[2]"
       }
     ],
-    "name": "depositLocal",
-    "outputs": [
-      {
-        "internalType": "uint128",
-        "name": "minted",
-        "type": "uint128"
-      },
-      {
-        "internalType": "uint256[2]",
-        "name": "debitTicks",
-        "type": "uint256[2]"
-      },
-      {
-        "internalType": "uint32[2]",
-        "name": "newTags",
-        "type": "uint32[2]"
-      }
-    ],
-    "stateMutability": "payable",
-    "type": "function"
-  },
-  {
-    "inputs": [
-      {
-        "internalType": "bytes32",
-        "name": "op",
-        "type": "bytes32"
-      },
-      {
-        "internalType": "address",
-        "name": "owner",
-        "type": "address"
-      },
-      {
-        "components": [
-          {
-            "internalType": "bytes32",
-            "name": "pool",
-            "type": "bytes32"
-          },
-          {
-            "internalType": "uint64",
-            "name": "epoch",
-            "type": "uint64"
-          },
-          {
-            "internalType": "uint128",
-            "name": "shares",
-            "type": "uint128"
-          },
-          {
-            "internalType": "uint256[2]",
-            "name": "minima",
-            "type": "uint256[2]"
-          },
-          {
-            "internalType": "bool",
-            "name": "allowOneZero",
-            "type": "bool"
-          },
-          {
-            "internalType": "address",
-            "name": "recipient",
-            "type": "address"
-          },
-          {
-            "internalType": "uint64",
-            "name": "deadline",
-            "type": "uint64"
-          }
-        ],
-        "internalType": "struct Exit",
-        "name": "p",
-        "type": "tuple"
-      }
-    ],
-    "name": "exitFor",
-    "outputs": [
-      {
-        "internalType": "uint256[2]",
-        "name": "out",
-        "type": "uint256[2]"
-      }
-    ],
-    "stateMutability": "nonpayable",
-    "type": "function"
-  },
-  {
-    "inputs": [
-      {
-        "components": [
-          {
-            "internalType": "bytes32",
-            "name": "pool",
-            "type": "bytes32"
-          },
-          {
-            "internalType": "uint64",
-            "name": "epoch",
-            "type": "uint64"
-          },
-          {
-            "internalType": "uint128",
-            "name": "shares",
-            "type": "uint128"
-          },
-          {
-            "internalType": "uint256[2]",
-            "name": "minima",
-            "type": "uint256[2]"
-          },
-          {
-            "internalType": "bool",
-            "name": "allowOneZero",
-            "type": "bool"
-          },
-          {
-            "internalType": "address",
-            "name": "recipient",
-            "type": "address"
-          },
-          {
-            "internalType": "uint64",
-            "name": "deadline",
-            "type": "uint64"
-          }
-        ],
-        "internalType": "struct Exit",
-        "name": "p",
-        "type": "tuple"
-      }
-    ],
-    "name": "exitSelf",
-    "outputs": [
-      {
-        "internalType": "uint256[2]",
-        "name": "out",
-        "type": "uint256[2]"
-      }
-    ],
+    "name": "fundPool",
+    "outputs": [],
     "stateMutability": "nonpayable",
     "type": "function"
   },
   {
     "inputs": [],
-    "name": "priceHead",
+    "name": "gasReserve",
     "outputs": [
       {
-        "components": [
-          {
-            "internalType": "uint64",
-            "name": "epoch",
-            "type": "uint64"
-          },
-          {
-            "internalType": "uint64",
-            "name": "time",
-            "type": "uint64"
-          },
-          {
-            "internalType": "uint64[2]",
-            "name": "high",
-            "type": "uint64[2]"
-          },
-          {
-            "internalType": "uint256[2]",
-            "name": "low",
-            "type": "uint256[2]"
-          }
-        ],
-        "internalType": "struct Sample",
-        "name": "cursor",
-        "type": "tuple"
+        "internalType": "uint256",
+        "name": "freeBase",
+        "type": "uint256"
       },
       {
-        "internalType": "uint32",
-        "name": "next",
-        "type": "uint32"
-      },
-      {
-        "internalType": "uint32",
-        "name": "count",
-        "type": "uint32"
-      },
-      {
-        "internalType": "uint32",
-        "name": "capacity",
-        "type": "uint32"
+        "internalType": "uint256",
+        "name": "targetBase",
+        "type": "uint256"
       }
     ],
     "stateMutability": "view",
@@ -1484,97 +1237,26 @@
     "inputs": [
       {
         "internalType": "address",
-        "name": "owner",
+        "name": "token",
         "type": "address"
       },
       {
-        "internalType": "uint64",
-        "name": "epoch",
-        "type": "uint64"
-      },
-      {
-        "internalType": "uint128",
-        "name": "shares",
-        "type": "uint128"
+        "internalType": "uint256",
+        "name": "index",
+        "type": "uint256"
       }
     ],
-    "name": "quoteExit",
+    "name": "neighbor",
     "outputs": [
       {
-        "internalType": "uint256[2]",
-        "name": "out",
-        "type": "uint256[2]"
+        "internalType": "bytes32",
+        "name": "item",
+        "type": "bytes32"
       },
       {
-        "internalType": "uint256[2]",
-        "name": "toPriorPllTicks",
-        "type": "uint256[2]"
-      },
-      {
-        "internalType": "bool",
-        "name": "closes",
-        "type": "bool"
-      }
-    ],
-    "stateMutability": "view",
-    "type": "function"
-  },
-  {
-    "inputs": [
-      {
-        "internalType": "uint64",
-        "name": "epoch",
-        "type": "uint64"
-      },
-      {
-        "internalType": "uint32",
-        "name": "offset",
-        "type": "uint32"
-      },
-      {
-        "internalType": "uint32",
-        "name": "size",
-        "type": "uint32"
-      }
-    ],
-    "name": "samplePage",
-    "outputs": [
-      {
-        "components": [
-          {
-            "internalType": "uint64",
-            "name": "epoch",
-            "type": "uint64"
-          },
-          {
-            "internalType": "uint64",
-            "name": "time",
-            "type": "uint64"
-          },
-          {
-            "internalType": "uint64[2]",
-            "name": "high",
-            "type": "uint64[2]"
-          },
-          {
-            "internalType": "uint256[2]",
-            "name": "low",
-            "type": "uint256[2]"
-          }
-        ],
-        "internalType": "struct Sample[]",
-        "name": "page",
-        "type": "tuple[]"
-      },
-      {
-        "internalType": "uint32",
-        "name": "nextOffset",
-        "type": "uint32"
-      },
-      {
-        "internalType": "bool",
-        "name": "more",
-        "type": "bool"
+        "internalType": "uint256",
+        "name": "count",
+        "type": "uint256"
       }
     ],
     "stateMutability": "view",
@@ -1584,9 +1266,215 @@
     "inputs": [
       {
         "internalType": "bytes32",
-        "name": "op",
+        "name": "id",
+        "type": "bytes32"
+      }
+    ],
+    "name": "poolAddress",
+    "outputs": [
+      {
+        "internalType": "address",
+        "name": "",
+        "type": "address"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "address",
+        "name": "x",
+        "type": "address"
+      },
+      {
+        "internalType": "address",
+        "name": "y",
+        "type": "address"
+      },
+      {
+        "internalType": "uint16",
+        "name": "fee",
+        "type": "uint16"
+      }
+    ],
+    "name": "poolId",
+    "outputs": [
+      {
+        "internalType": "bytes32",
+        "name": "",
+        "type": "bytes32"
+      }
+    ],
+    "stateMutability": "pure",
+    "type": "function"
+  },
+  {
+    "inputs": [],
+    "name": "protocolConfig",
+    "outputs": [
+      {
+        "internalType": "address",
+        "name": "polManager",
+        "type": "address"
+      },
+      {
+        "internalType": "address",
+        "name": "oracle",
+        "type": "address"
+      },
+      {
+        "internalType": "address",
+        "name": "igra",
+        "type": "address"
+      },
+      {
+        "internalType": "address",
+        "name": "zeal2",
+        "type": "address"
+      },
+      {
+        "internalType": "bool",
+        "name": "active",
+        "type": "bool"
+      },
+      {
+        "internalType": "bytes32",
+        "name": "a",
         "type": "bytes32"
       },
+      {
+        "internalType": "bytes32",
+        "name": "b",
+        "type": "bytes32"
+      },
+      {
+        "internalType": "uint256[4]",
+        "name": "seedBase",
+        "type": "uint256[4]"
+      },
+      {
+        "internalType": "uint256",
+        "name": "gasSeed",
+        "type": "uint256"
+      },
+      {
+        "internalType": "bool",
+        "name": "enabled",
+        "type": "bool"
+      },
+      {
+        "internalType": "uint256",
+        "name": "jobUnits",
+        "type": "uint256"
+      },
+      {
+        "internalType": "uint256",
+        "name": "price",
+        "type": "uint256"
+      },
+      {
+        "internalType": "uint256",
+        "name": "txUnits",
+        "type": "uint256"
+      },
+      {
+        "internalType": "uint256",
+        "name": "txCost",
+        "type": "uint256"
+      },
+      {
+        "internalType": "uint64",
+        "name": "lastConversionAt",
+        "type": "uint64"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "bytes32",
+        "name": "ticket",
+        "type": "bytes32"
+      },
+      {
+        "internalType": "uint256",
+        "name": "processingTicks",
+        "type": "uint256"
+      }
+    ],
+    "name": "refill",
+    "outputs": [
+      {
+        "internalType": "uint256",
+        "name": "base",
+        "type": "uint256"
+      }
+    ],
+    "stateMutability": "nonpayable",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "components": [
+          {
+            "internalType": "bytes32",
+            "name": "pool",
+            "type": "bytes32"
+          },
+          {
+            "internalType": "uint64",
+            "name": "epoch",
+            "type": "uint64"
+          },
+          {
+            "internalType": "uint128",
+            "name": "shares",
+            "type": "uint128"
+          },
+          {
+            "internalType": "uint256[2]",
+            "name": "minima",
+            "type": "uint256[2]"
+          },
+          {
+            "internalType": "bool",
+            "name": "allowOneZero",
+            "type": "bool"
+          },
+          {
+            "internalType": "address",
+            "name": "recipient",
+            "type": "address"
+          },
+          {
+            "internalType": "uint64",
+            "name": "deadline",
+            "type": "uint64"
+          }
+        ],
+        "internalType": "struct Exit",
+        "name": "p",
+        "type": "tuple"
+      }
+    ],
+    "name": "removeLiquidity",
+    "outputs": [
+      {
+        "internalType": "uint256[2]",
+        "name": "received",
+        "type": "uint256[2]"
+      }
+    ],
+    "stateMutability": "nonpayable",
+    "type": "function"
+  },
+  {
+    "inputs": [
       {
         "components": [
           {
@@ -1643,12 +1531,22 @@
       },
       {
         "internalType": "bool",
-        "name": "core",
+        "name": "service",
         "type": "bool"
       }
     ],
-    "name": "seedLocal",
+    "name": "seedPool",
     "outputs": [
+      {
+        "internalType": "bytes32",
+        "name": "id",
+        "type": "bytes32"
+      },
+      {
+        "internalType": "uint64",
+        "name": "epoch",
+        "type": "uint64"
+      },
       {
         "internalType": "uint128",
         "name": "minted",
@@ -1662,9 +1560,116 @@
     "inputs": [
       {
         "internalType": "bytes32",
+        "name": "ticket",
+        "type": "bytes32"
+      },
+      {
+        "internalType": "bytes32",
         "name": "op",
         "type": "bytes32"
       },
+      {
+        "components": [
+          {
+            "internalType": "uint8",
+            "name": "kind",
+            "type": "uint8"
+          },
+          {
+            "internalType": "address",
+            "name": "input",
+            "type": "address"
+          },
+          {
+            "internalType": "address",
+            "name": "output",
+            "type": "address"
+          },
+          {
+            "internalType": "uint256",
+            "name": "amount",
+            "type": "uint256"
+          },
+          {
+            "internalType": "uint256",
+            "name": "minimum",
+            "type": "uint256"
+          },
+          {
+            "internalType": "uint256[2]",
+            "name": "budget",
+            "type": "uint256[2]"
+          },
+          {
+            "internalType": "uint256",
+            "name": "useful",
+            "type": "uint256"
+          }
+        ],
+        "internalType": "struct WorkData.Request",
+        "name": "job",
+        "type": "tuple"
+      }
+    ],
+    "name": "settle",
+    "outputs": [
+      {
+        "components": [
+          {
+            "internalType": "uint256",
+            "name": "output",
+            "type": "uint256"
+          },
+          {
+            "internalType": "uint256",
+            "name": "top",
+            "type": "uint256"
+          },
+          {
+            "internalType": "uint256",
+            "name": "units",
+            "type": "uint256"
+          },
+          {
+            "internalType": "uint256[2]",
+            "name": "costs",
+            "type": "uint256[2]"
+          }
+        ],
+        "internalType": "struct WorkData.Receipt",
+        "name": "result",
+        "type": "tuple"
+      }
+    ],
+    "stateMutability": "nonpayable",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "address",
+        "name": "actor",
+        "type": "address"
+      },
+      {
+        "internalType": "bytes32",
+        "name": "context",
+        "type": "bytes32"
+      }
+    ],
+    "name": "startPublic",
+    "outputs": [
+      {
+        "internalType": "enum Outcome",
+        "name": "",
+        "type": "uint8"
+      }
+    ],
+    "stateMutability": "nonpayable",
+    "type": "function"
+  },
+  {
+    "inputs": [
       {
         "components": [
           {
@@ -1696,22 +1701,17 @@
           },
           {
             "internalType": "uint256",
-            "name": "amountIn",
+            "name": "specified",
             "type": "uint256"
           },
           {
             "internalType": "uint256",
-            "name": "amountOut",
+            "name": "limit",
             "type": "uint256"
           },
           {
-            "internalType": "bool",
-            "name": "exactOut",
-            "type": "bool"
-          },
-          {
             "internalType": "address",
-            "name": "payer",
+            "name": "recipient",
             "type": "address"
           },
           {
@@ -1720,35 +1720,179 @@
             "type": "address"
           },
           {
-            "internalType": "bool",
-            "name": "allowPrior",
-            "type": "bool"
-          },
-          {
-            "internalType": "uint32",
-            "name": "oldTag",
-            "type": "uint32"
+            "internalType": "uint64",
+            "name": "deadline",
+            "type": "uint64"
           }
         ],
-        "internalType": "struct HopOrder",
-        "name": "order",
+        "internalType": "struct Trade",
+        "name": "t",
         "type": "tuple"
       }
     ],
-    "name": "swapLocal",
+    "name": "swapExactIn",
     "outputs": [
       {
-        "internalType": "uint32",
-        "name": "newTag",
-        "type": "uint32"
-      },
-      {
-        "internalType": "uint256",
-        "name": "feeBase",
-        "type": "uint256"
+        "components": [
+          {
+            "internalType": "uint256",
+            "name": "input",
+            "type": "uint256"
+          },
+          {
+            "internalType": "uint256",
+            "name": "output",
+            "type": "uint256"
+          },
+          {
+            "internalType": "uint256",
+            "name": "refund",
+            "type": "uint256"
+          }
+        ],
+        "internalType": "struct Fill",
+        "name": "",
+        "type": "tuple"
       }
     ],
     "stateMutability": "payable",
     "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "components": [
+          {
+            "components": [
+              {
+                "internalType": "address",
+                "name": "assetIn",
+                "type": "address"
+              },
+              {
+                "internalType": "address",
+                "name": "assetOut",
+                "type": "address"
+              },
+              {
+                "internalType": "uint16",
+                "name": "feeBps",
+                "type": "uint16"
+              },
+              {
+                "internalType": "uint64",
+                "name": "epoch",
+                "type": "uint64"
+              }
+            ],
+            "internalType": "struct Hop",
+            "name": "hop",
+            "type": "tuple"
+          },
+          {
+            "internalType": "uint256",
+            "name": "specified",
+            "type": "uint256"
+          },
+          {
+            "internalType": "uint256",
+            "name": "limit",
+            "type": "uint256"
+          },
+          {
+            "internalType": "address",
+            "name": "recipient",
+            "type": "address"
+          },
+          {
+            "internalType": "address",
+            "name": "ui",
+            "type": "address"
+          },
+          {
+            "internalType": "uint64",
+            "name": "deadline",
+            "type": "uint64"
+          }
+        ],
+        "internalType": "struct Trade",
+        "name": "t",
+        "type": "tuple"
+      }
+    ],
+    "name": "swapExactOut",
+    "outputs": [
+      {
+        "components": [
+          {
+            "internalType": "uint256",
+            "name": "input",
+            "type": "uint256"
+          },
+          {
+            "internalType": "uint256",
+            "name": "output",
+            "type": "uint256"
+          },
+          {
+            "internalType": "uint256",
+            "name": "refund",
+            "type": "uint256"
+          }
+        ],
+        "internalType": "struct Fill",
+        "name": "",
+        "type": "tuple"
+      }
+    ],
+    "stateMutability": "payable",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "address",
+        "name": "owner",
+        "type": "address"
+      },
+      {
+        "internalType": "address",
+        "name": "asset",
+        "type": "address"
+      }
+    ],
+    "name": "uiCredit",
+    "outputs": [
+      {
+        "internalType": "uint256",
+        "name": "uiTicks",
+        "type": "uint256"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "address",
+        "name": "asset",
+        "type": "address"
+      }
+    ],
+    "name": "unbatched",
+    "outputs": [
+      {
+        "internalType": "uint256",
+        "name": "ticks",
+        "type": "uint256"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "stateMutability": "payable",
+    "type": "receive"
   }
 ]

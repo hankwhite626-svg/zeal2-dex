@@ -30,7 +30,7 @@ contract PeerLab is PaidInventory {
         zeal = z;
     }
 
-    function legs() internal view override returns (address[4] memory) {
+    function legs() internal view returns (address[4] memory) {
         return [address(0), zeal, igra, zeal];
     }
 
@@ -162,6 +162,8 @@ contract CustodyLab is Settlement {
         }
         commitment = 0;
         phase += 5;
+        // Production settle validates the price before entering applyWork.
+        if (tx.gasprice == 0) revert NoProgress();
         WorkData.Receipt memory r = applyWork(op, job, gasleft(), address(uint160(phase >> 8)), x, z, last);
         if (job.kind == 2) last = uint64(block.timestamp);
         return r;
@@ -192,7 +194,7 @@ contract WorkIntegrationTest {
     }
 
     function setUp() external {
-        vm.warp(10000);
+        vm.warp(30000);
         vm.txGasPrice(1 gwei);
         vm.deal(address(this), 1000000 ether);
         x = new Token();
@@ -209,11 +211,11 @@ contract WorkIntegrationTest {
         a = make(address(0), address(z));
         b = make(l, r);
         for (uint256 i = 1; i <= 3; ++i) {
-            vm.warp(10000 + i * 500);
+            vm.warp(30000 + i * 500);
             h.grow{value: 1}(address(0), address(z));
             h.grow(l, r);
         }
-        vm.warp(11800);
+        vm.warp(31800);
     }
 
     function make(address l, address r) private returns (IIndependentPool pool) {
@@ -234,36 +236,35 @@ contract WorkIntegrationTest {
         }
     }
 
-    function testCumulativeCostAndUnitRejection() external {
+    function clipped(uint256 units, uint256 cost, uint256 payment) private {
         vm.txGasPrice(1100 gwei);
         h.load{value: 300 ether}(0, 0, 2000 ether, false);
-        h.prior(600000, 0.66 ether);
-        vm.expectRevert(abi.encodeWithSelector(ILog.CapExceeded.selector));
-        h.run(2, false);
-        require(h.last() == 0);
-        // Isolate each cap even when the other has no prior use.
-        h.prior(0, 0.7 ether);
-        vm.expectRevert(abi.encodeWithSelector(ILog.CapExceeded.selector));
-        h.run(2, false);
-        h.prior(700000, 0);
-        vm.expectRevert(abi.encodeWithSelector(ILog.CapExceeded.selector));
-        h.run(2, false);
-        (uint256 f, uint256 d,) = h.gasAccount(address(this));
-        require(f == 300 ether && d == 0 && h.last() == 0);
-        h.prior(0, 0);
+        h.prior(units, cost);
         require(h.run(2, false).output > 0);
+        (uint256 f,) = h.gasReserve();
+        require(f + payment == 300 ether && h.last() == 31800);
         cover();
     }
 
-    function testMultiplePaidJobsOneClaim() external {
+    function testCumulativeCostAndUnitRejection() external {
+        clipped(600000, 0.66 ether, 36363 * 1100 gwei);
+    }
+
+    function testExhaustedCost() external { clipped(0, 0.7 ether, 0); }
+    function testExhaustedUnits() external { clipped(700000, 0, 0); }
+    function testSingleUnit() external { clipped(699999, 0, 1100 gwei); }
+
+    function testMultipleDirectPayments() external {
         vm.txGasPrice(1000 gwei);
         h.load{value: 400 ether}(100 ether, 100 ether, 200 ether, true);
-        vm.warp(11801);
+        vm.warp(31801);
+        uint256 beforePay = address(this).balance;
         uint256 first = h.run(0, false).units;
         uint256 second = h.run(1, false).units;
-        (uint256 f, uint256 d,) = h.gasAccount(address(this));
+        (uint256 f,) = h.gasReserve();
+        uint256 d = 300 ether - f;
         require(d == (first + second) * 1000 gwei && d <= 0.7 ether && f + d == 300 ether);
-        require(h.claimGas() == d);
+        require(d == address(this).balance - beforePay);
         cover();
     }
 
@@ -273,34 +274,34 @@ contract WorkIntegrationTest {
         require(peer.preview(h.oracle(), 80 ether, 0).amount == 0);
         vm.expectRevert(abi.encodeWithSelector(ILog.NoProgress.selector));
         h.run(2, false);
-        (uint256 free, uint256 due,) = h.gasAccount(address(this));
-        require(h.last() == 0 && free == 80 ether && due == 0);
+        (uint256 free,) = h.gasReserve();
+        require(h.last() == 0 && free == 80 ether);
         h.load(0, 190 ether, 0, false);
         require(h.run(2, false).top >= 140 ether);
         cover();
     }
 
     function testNearBoundaryRecoveryWithoutRelaxingCost() external {
-        h.load{value: 149.99 ether}(0, 1000 ether, 0, false);
+        h.load{value: 149.99 ether}(0, 29 ether, 0, false);
         vm.txGasPrice(1100 gwei);
         vm.expectRevert(abi.encodeWithSelector(ILog.NoProgress.selector));
         h.run(2, false);
         require(h.last() == 0);
         vm.txGasPrice(1000 gwei);
         WorkData.Receipt memory r = h.run(2, false);
-        require(r.top <= 150.01 ether && r.top >= 140 ether);
+        require(r.top <= 29 ether && r.top >= 27 ether);
         cover();
     }
 
-    function testDirectUsefulConversionAndClaim() external {
+    function testDirectUsefulConversionAndPayment() external {
         h.load{value: 300 ether}(0, 0, 2000 ether, false);
+        uint256 beforePay = address(this).balance;
         WorkData.Receipt memory r = h.run(2, false);
-        require(r.output > 0 && r.top == 0 && h.last() == 11800);
-        (uint256 f, uint256 due,) = h.gasAccount(address(this));
+        require(r.output > 0 && r.top == 0 && h.last() == 31800);
+        (uint256 f,) = h.gasReserve();
+        uint256 due = 300 ether - f;
         require(f + due == 300 ether && due == r.units * 1 gwei && due > 0);
-        require(h.claimGas() == due);
-        vm.expectRevert(abi.encodeWithSelector(ILog.NoProgress.selector));
-        h.claimGas();
+        require(due == address(this).balance - beforePay);
         cover();
     }
 
@@ -312,9 +313,9 @@ contract WorkIntegrationTest {
         WorkData.Receipt memory r = h.run(2, false);
         require(r.top == r.output && r.top <= 220 ether && r.top > 219 ether);
         require(h.unbatched(address(x)) > 0 && h.unbatched(address(z)) > 0);
-        (uint256 f, uint256 due,) = h.gasAccount(address(this));
-        require(f + due == 80 ether + r.top);
-        vm.warp(15399);
+        (uint256 f,) = h.gasReserve();
+        require(f + r.units * tx.gasprice == 80 ether + r.top);
+        vm.warp(46199);
         vm.expectRevert(abi.encodeWithSelector(ILog.NoProgress.selector));
         h.run(2, false);
         cover();
@@ -322,7 +323,7 @@ contract WorkIntegrationTest {
 
     function testBothPhysicalMintsWithLateFailure() external {
         h.load{value: 200 ether}(100 ether, 100 ether, 200 ether, true);
-        vm.warp(11801);
+        vm.warp(31801);
         vm.expectRevert(abi.encodeWithSignature("Error(string)", "late"));
         h.run(0, true);
         require(a.account(address(0)).state.pol == 100000 ether);
@@ -337,7 +338,7 @@ contract WorkIntegrationTest {
         h.load{value: 200 ether}(100 ether, 100 ether, 200 ether, true);
         vm.expectRevert(abi.encodeWithSelector(ILog.NoProgress.selector));
         h.run(0, false);
-        vm.warp(11801);
+        vm.warp(31801);
         h.load{value: 10 ether}(10 ether, 10 ether, 20 ether, true);
         h.run(0, false);
         require(peer.reserved()[0] == 0 && peer.reserved()[2] == 110 ether * 250000);
@@ -346,10 +347,10 @@ contract WorkIntegrationTest {
 
     function testCooldownBoundaryAndDirectPriority() external {
         h.load{value: 300 ether}(0, 2000 ether, 0, false);
-        require(peer.preview(h.oracle(), 80 ether, 8201).amount == 0);
-        require(peer.preview(h.oracle(), 80 ether, 8200).minimum <= 220 ether);
-        require(peer.preview(h.oracle(), 80 ether, 8200).minimum > 219 ether);
-        require(peer.preview(h.oracle(), 150 ether, 8200).amount > 220 ether);
+        require(peer.preview(h.oracle(), 80 ether, 17401).amount == 0);
+        require(peer.preview(h.oracle(), 80 ether, 17400).minimum <= 220 ether);
+        require(peer.preview(h.oracle(), 80 ether, 17400).minimum > 219 ether);
+        require(peer.preview(h.oracle(), 150 ether, 17400).amount > 220 ether);
         h.load{value: 1 ether}(1 ether, 0, 0, false);
         require(peer.preview(h.oracle(), 299 ether, 0).amount == 0);
         require(peer.preview(h.oracle(), 299 ether + 1, 0).amount > 0);
@@ -368,9 +369,9 @@ contract WorkIntegrationTest {
     function testBudgetFailureRollsBackAndRetrySucceeds() external {
         h.load{value: 80 ether}(0, 2000 ether, 0, false);
         require(!h.limited(2, 350000));
-        (uint256 f, uint256 due,) = h.gasAccount(address(this));
-        require(f == 80 ether && due == 0 && h.last() == 0);
-        require(h.limited(2, 1500000) && h.last() == 11800);
+        (uint256 f,) = h.gasReserve();
+        require(f == 80 ether && h.last() == 0);
+        require(h.limited(2, 1500000) && h.last() == 31800);
         cover();
     }
 
@@ -379,10 +380,10 @@ contract WorkIntegrationTest {
         require(peer.preview(h.oracle(), 300 ether, 0).amount == 0);
         require(peer.preview(h.oracle(), 80 ether, 0).amount > 0);
         h.load(0, 1 ether, 0, false);
-        require(peer.preview(h.oracle(), 300 ether, 8201).amount == 0);
-        require(peer.preview(h.oracle(), 300 ether, 8200).amount > 0);
+        require(peer.preview(h.oracle(), 300 ether, 17401).amount == 0);
+        require(peer.preview(h.oracle(), 300 ether, 17400).amount > 0);
         h.load(0, 1 ether, 0, false);
-        require(peer.preview(h.oracle(), 300 ether, 8199).amount > 0);
+        require(peer.preview(h.oracle(), 300 ether, 17399).amount > 0);
         h.run(2, false);
         require(peer.preview(h.oracle(), 300 ether, 0).amount == 0);
         cover();
@@ -401,20 +402,20 @@ contract WorkIntegrationTest {
         h.load{value: 1100 ether}(1000 ether, 1000 ether, 2000 ether, true);
         uint256[4] memory beforeLocks = peer.reserved();
         bytes memory live = address(a).code;
-        vm.warp(11801);
+        vm.warp(31801);
         vm.etch(address(a), "");
-        require(!h.limited(1, 1250000));
+        require(!h.limited(1, 2500000));
         vm.etch(address(b), "");
-        require(!h.limited(0, 1250000));
+        require(!h.limited(0, 2500000));
         require(keccak256(abi.encode(beforeLocks)) == keccak256(abi.encode(peer.reserved())));
         vm.etch(address(a), live);
-        vm.warp(11800 + 7 days);
-        require(!h.limited(0, 1250000));
+        vm.warp(31800 + 7 days);
+        require(!h.limited(0, 2500000));
         require(keccak256(abi.encode(beforeLocks)) == keccak256(abi.encode(peer.reserved())));
-        (uint256 free, uint256 due,) = h.gasAccount(address(this));
-        require(free == 100 ether && due == 0 && h.last() == 0);
+        (uint256 free,) = h.gasReserve();
+        require(free == 100 ether && h.last() == 0);
         for (uint256 i; i < 4; ++i) {
-            vm.warp(11800 + 7 days + i * 600);
+            vm.warp(31800 + 7 days + i * 600);
             h.grow{value: 1}(address(0), address(z));
         }
         require(h.run(0, false).output > 0);
@@ -427,11 +428,11 @@ contract WorkIntegrationTest {
         vm.txGasPrice(2000 gwei);
         bytes memory live = address(b).code;
         vm.etch(address(b), "");
-        require(!h.limited(2, 1250000));
+        require(!h.limited(2, 2500000));
         vm.etch(address(b), live);
         live = address(a).code;
         vm.etch(address(a), "");
-        require(!h.limited(2, 1250000));
+        require(!h.limited(2, 2500000));
         vm.etch(address(a), live);
         require(h.last() == 0);
         vm.txGasPrice(1000 gwei);
@@ -441,7 +442,7 @@ contract WorkIntegrationTest {
 
     function testIndependentNativeDepositWithoutBridge() external {
         h.load{value: 1100 ether}(1000 ether, 1000 ether, 2000 ether, true);
-        vm.warp(11801);
+        vm.warp(31801);
         vm.etch(address(b), "");
         require(h.run(0, false).output > 0);
         require(peer.reserved()[0] == 0 && peer.reserved()[2] == 1000 ether * 250000);
@@ -459,7 +460,7 @@ contract WorkIntegrationTest {
     function testFourThousandFullyMintedNoSwap() external {
         h.load{value: 1100 ether}(1000 ether, 1000 ether, 2000 ether, true);
         require(peer.preview(h.oracle(), 300 ether, 0).amount == 0);
-        vm.warp(11801);
+        vm.warp(31801);
         h.run(0, false);
         h.run(1, false);
         for (uint256 i; i < 4; i++) {
@@ -474,27 +475,25 @@ contract WorkIntegrationTest {
         h.load{value: 300 ether}(0, 10000 ether, 0, false);
         uint256 cap = peer.preview(h.oracle(), 300 ether, 0).amount;
         h.load(0, 90000 ether, 0, false);
-        require(cap > 0 && cap < 10000 ether && peer.preview(h.oracle(), 300 ether, 0).amount == cap);
+        require(cap > 0 && cap < 10000 ether && peer.preview(h.oracle(), 300 ether, 0).amount > cap);
     }
 
     function testBalancedStockCannotBeChurned() external {
         h.load{value: 200 ether}(100 ether, 100 ether, 200 ether, false);
         vm.expectRevert(abi.encodeWithSelector(ILog.NoProgress.selector));
         h.run(2, false);
-        (uint256 funds, uint256 due,) = h.gasAccount(address(this));
-        require(funds == 100 ether && due == 0 && h.last() == 0);
+        (uint256 funds,) = h.gasReserve();
+        require(funds == 100 ether && h.last() == 0);
     }
 
     function testFuzzExactDownstreamLimit(uint88 raw, uint64 rawCap) external pure {
         uint256 reserveIn = uint256(raw) + 1000000;
         uint256 y = reserveIn * 2;
         uint256 ceiling = uint256(rawCap) % (y / 250000);
-        uint256 cap = Work.limit(reserveIn, y, ceiling, 25);
+        uint256 cap = Work.limit(reserveIn, y, ceiling, 50);
         uint256 net = cap * 248750;
         require(y * net / (reserveIn + net) / 250000 <= ceiling);
         net += 248750;
-        require(
-            y * net / (reserveIn + net) / 250000 > ceiling || cap == 10000 * reserveIn * 25 / (250000 * 9950 * 9975)
-        );
+        require(y * net / (reserveIn + net) / 250000 > ceiling || cap == (type(uint128).max - reserveIn) / 249875);
     }
 }

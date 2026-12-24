@@ -10,6 +10,18 @@ import {IPriceOracle, IPoolManager, IIndependentPool, ObservationResult, Pool} f
 
 /// @dev No arbitrary paths, destinations or transfers. Uses both permanent markets only.
 abstract contract PaidInventory is Inventory {
+    uint256 internal transient hintsUsed;
+
+    // The oracle returns a fresh aggregate including core inventory. Never add it twice.
+    function confirmed(IPriceOracle feed, uint256 core, uint256 budget) internal view returns (uint256) {
+        if (core < 2000 ether && address(feed).code.length != 0) {
+            try feed.reprice(budget) returns (WorkData.Request memory, uint256 lower) {
+                if (lower > core) return lower;
+            } catch {}
+        }
+        return core;
+    }
+
     function frozen(Work.Market memory m, uint256[3] memory balance) private pure returns (uint256[3] memory demand) {
         uint256 half = (balance[0] + value(balance[1], balance[2], m.anchor, m.bridge, false, false)) / 2;
         if (half > type(uint128).max) revert Capacity();
@@ -39,7 +51,7 @@ abstract contract PaidInventory is Inventory {
         view
         returns (WorkData.Request memory best)
     {
-        if (m.anchor == 0 || (last != 0 && block.timestamp < uint256(last) + 3600)) return best;
+        if (m.anchor == 0 || !WorkCost.due(last)) return best;
         uint256[3] memory balance;
         for (uint256 i; i < 3; ++i) {
             Cell storage c = cells[m.asset[i]];
@@ -50,7 +62,7 @@ abstract contract PaidInventory is Inventory {
         // Neither reserves nor previously minted shares contribute to this fresh decision.
         if (
             freeBase >= WorkCost.PURCHASE
-                && balance[0] + value(balance[1], balance[2], m.anchor, m.bridge, false, false) < 2000 ether * P.D
+                && confirmed(feed, (balance[0] + value(balance[1], balance[2], m.anchor, m.bridge, false, false)) / P.D, 10 - hintsUsed) < 2000 ether
         ) {
             return best;
         }
@@ -95,7 +107,7 @@ abstract contract PaidInventory is Inventory {
                 block.timestamp < (kind == 0 ? maturityA : maturityB) || locked[2 * kind] == 0
                     || locked[2 * kind + 1] == 0
             ) revert NoProgress();
-        } else if (kind != 2 || (last != 0 && block.timestamp < uint256(last) + 3600)) {
+        } else if (kind != 2 || !WorkCost.due(last)) {
             revert NoProgress();
         }
         Cell storage igra = cells[m.asset[1]];
@@ -125,7 +137,9 @@ abstract contract PaidInventory is Inventory {
                 Cell storage x = cells[m.asset[1]];
                 if (
                     x.processing + x.ready >= P.D
-                        && Work.nativeValue(m, 2, (z.processing + z.ready) / P.D) / 100 < WorkCost.forecast()
+                        && !WorkCost.affordable(
+                            WorkCost.forecast(), Work.nativeValue(m, 2, (z.processing + z.ready) / P.D)
+                        )
                 ) {
                     (,,, bool covered) = IPoolManager(address(home)).custody(m.asset[1]);
                     if (!covered) revert BadPayment();
@@ -137,16 +151,7 @@ abstract contract PaidInventory is Inventory {
             if (receipt.output != job.minimum || receipt.top != (freeBase < WorkCost.PURCHASE ? receipt.output : 0)) {
                 revert BadPayment();
             }
-            Cell storage c = cells[job.input];
-            uint256 ticks = job.amount * P.D;
-            // Reverse only the frozen surplus needed for a successful conversion.
-            if (ticks > c.processing) {
-                c.ready -= ticks - c.processing;
-                c.processing = 0;
-            } else {
-                c.processing -= ticks;
-            }
-            report(op, job.input);
+            spendStock(op, job.input, job.amount * P.D);
             credit(op, job.output, (receipt.output - receipt.top) * P.D);
             emit Converted(op, job.input, job.output, job.amount, receipt.output);
         } else {

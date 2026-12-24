@@ -44,9 +44,9 @@ contract AccountingFixture is ManagerAccounting {
         phase = 0;
     }
 
-    function simulateDue(address actor) external payable {
-        gasDue[actor] += msg.value;
-        totalDue += msg.value;
+    function simulateUI(address actor) external payable {
+        credits[actor][address(0)] += msg.value * D;
+        uiTotal[address(0)] += msg.value * D;
     }
 
     function nativeFrame(Key memory k, address peer, uint256 n) external {
@@ -116,14 +116,14 @@ contract AccountingTest {
     }
 
     function testClaimRollback() external {
-        manager.simulateDue{value: 100}(address(this));
+        manager.simulateUI{value: 100}(address(this));
         reject = true;
         vm.expectRevert(abi.encodeWithSelector(ILog.TransferMismatch.selector, address(0)));
-        manager.claimGas();
-        (, uint256 due,) = manager.gasAccount(address(this));
+        manager.claimUI(address(0));
+        uint256 due = manager.uiCredit(address(this), address(0)) / 250000;
         require(due == 100);
         reject = false;
-        require(manager.claimGas() == 100);
+        require(manager.claimUI(address(0)) == 100);
     }
 
     function testBoundReceipt() external {

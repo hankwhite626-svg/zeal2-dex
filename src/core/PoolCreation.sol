@@ -27,10 +27,17 @@ abstract contract PoolCreation {
     function createPool(Key memory k, bool core) internal returns (IIndependentPool pool) {
         address store = creationData;
         if (store.codehash != creationHash) revert ILog.InvalidKey();
-        bytes memory code = new bytes(store.code.length - 1);
-        assembly ("memory-safe") { extcodecopy(store, add(code, 32), 1, mload(code)) }
-        bytes memory init = bytes.concat(code, abi.encode(k, core));
-        assembly ("memory-safe") { pool := create(0, add(init, 32), mload(init)) }
+        // Assemble the same four static constructor words directly after the
+        // verified template. CREATE consumes the temporary buffer synchronously.
+        assembly ("memory-safe") {
+            let ptr := mload(0x40)
+            let size := sub(extcodesize(store), 1)
+            extcodecopy(store, ptr, 1, size)
+            let args := add(ptr, size)
+            mcopy(args, k, 96)
+            mstore(add(args, 96), core)
+            pool := create(0, ptr, add(size, 128))
+        }
         if (address(pool) == address(0)) revert ILog.InvalidKey();
     }
 }

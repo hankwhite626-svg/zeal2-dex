@@ -3,7 +3,7 @@ pragma solidity 0.8.30;
 
 /// @dev Both ratios use Q128. Substitute 2^128 for an absent second leg.
 library Ratio {
-    function product(uint256 a, uint256 b) private pure returns (uint256 high, uint256 low) {
+    function product(uint256 a, uint256 b) internal pure returns (uint256 high, uint256 low) {
         assembly ("memory-safe") {
             let rem := mulmod(a, b, not(0))
             low := mul(a, b)

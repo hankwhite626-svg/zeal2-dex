@@ -4,6 +4,8 @@ import {PoolMath} from "./PoolMath.sol";
 import {Opening} from "./Opening.sol";
 
 /// @dev Inputs are verified protocol values, never caller proposals. Pair order follows the four reservation legs.
+import {WorkCost} from "./WorkCost.sol";
+
 library Admission {
     struct Pair {
         uint128 x;
@@ -28,7 +30,7 @@ library Admission {
             return false;
         }
         if (!Opening.include(total, mint.y, 1 << 128, anchor)) return false;
-        return core.liability <= total.base / 100;
+        return WorkCost.affordable(core.liability, total.base);
     }
 
     /// @dev Forecast only the proposed row. Ignore other sources and any unspent principal.

@@ -29,52 +29,45 @@ contract POLManager is PaidInventory {
         manager = home;
     }
 
-    function legs() internal view override returns (address[4] memory) {
-        (,, address igra, address zeal,,,,,,,,,,,) = manager.protocolConfig();
-        return [address(0), zeal, igra, zeal];
-    }
-
-    function price(IPriceOracle oracle, bytes32 id, bool direction) private view returns (uint256) {
+    function price(IPriceOracle oracle, bytes32 id) private view returns (uint256) {
         // Both permanent core pools remain at their activation epoch.
         if (address(oracle).code.length == 0) return 0;
-        try oracle.consult(id, 1, direction, 1800) returns (ObservationResult memory r) {
+        try oracle.consult(id, 1, false, 1800) returns (ObservationResult memory r) {
             if (r.valid && r.reason == 0 && r.end == block.timestamp && r.start < r.end) return r.rawRatioX128;
         } catch {}
         return 0;
     }
 
     function validate(Hints calldata hints) private view {
-        if (msg.data.length > 4096 || hints.assets.length > 10 || hints.routes.length > 2) {
-            revert InvalidWitness();
-        }
-        address[4] memory assets = legs();
-        address previous;
-        for (uint256 i; i < hints.assets.length; ++i) {
-            address x = hints.assets[i];
-            if (x <= previous || x == assets[1] || x == assets[2]) revert InvalidWitness();
-            previous = x;
-        }
-        for (uint256 i; i < hints.routes.length; ++i) {
-            Hop[] calldata path = hints.routes[i];
-            if (path.length == 0 || path.length > 2 || path[0].assetIn == path[path.length - 1].assetOut) {
-                revert InvalidRoute();
-            }
-            for (uint256 j; j < path.length; ++j) {
-                Hop calldata h = path[j];
-                if (h.assetIn == h.assetOut || h.epoch == 0 || (j != 0 && path[j - 1].assetOut != h.assetIn)) {
-                    revert InvalidRoute();
-                }
-                if (manager.poolAddress(manager.poolId(h.assetIn, h.assetOut, h.feeBps)) == address(0)) {
-                    revert InvalidRoute();
-                }
-            }
+        if (msg.data.length > 4096) revert InvalidWitness();
+        if (hints.assets.length != 0 || hints.routes.length != 0) {
+            address feed = config().feed;
+            IPriceOracle(feed).validate(hints);
         }
     }
 
-    function eligibility(uint256[3] memory caps) private view returns (uint256 value, uint256[3] memory selected) {
-        (, address feed, address igra, address zeal, bool active, bytes32 a,,,,,,,,,) = manager.protocolConfig();
-        if (!active) return (0, selected);
-        uint256[3] memory live = [manager.unbatched(address(0)), manager.unbatched(igra), manager.unbatched(zeal)];
+    // Only values used by the current read or turn. Never retained across calls.
+    struct Config {
+        address feed;
+        address igra;
+        address zeal;
+        bool active;
+        bytes32 anchor;
+        uint64 last;
+    }
+
+    function config() private view returns (Config memory c) {
+        (, c.feed, c.igra, c.zeal, c.active, c.anchor,,,,,,,,, c.last) = manager.protocolConfig();
+    }
+
+    function eligibility(Config memory c, uint256[3] memory caps, uint256 budget)
+        private view returns (uint256 value, uint256[3] memory selected, uint256[3] memory live)
+    {
+        address feed = c.feed;
+        address igra = c.igra;
+        address zeal = c.zeal;
+        if (!c.active) return (0, selected, live);
+        live = [manager.unbatched(address(0)), manager.unbatched(igra), manager.unbatched(zeal)];
         uint256 anchor;
         uint256 bridge;
         if (
@@ -86,18 +79,19 @@ contract POLManager is PaidInventory {
                 bridge = bPrice;
             } catch {}
         } else if ((caps[2] != 0 && live[2] != 0) || cells[zeal].processing != 0 || cells[zeal].ready != 0) {
-            anchor = price(IPriceOracle(feed), a, false);
+            anchor = price(IPriceOracle(feed), c.anchor);
         }
         (value, selected) = Opening.evaluate(caps, live, anchor, bridge);
         if (value < 2000 ether && (selected[0] | selected[1] | selected[2]) != 0) {
             address[3] memory assets = [address(0), igra, zeal];
             uint256[3] memory combined;
             for (uint256 i; i < 3; ++i) {
-                Cell storage c = cells[assets[i]];
-                combined[i] = selected[i] + c.processing + c.ready;
+                Cell storage cell = cells[assets[i]];
+                combined[i] = selected[i] + cell.processing + cell.ready;
             }
             (value,) = Opening.evaluate(combined, combined, anchor, bridge);
         }
+        if (budget != 0) value = confirmed(IPriceOracle(feed), value, budget);
     }
 
     // Reservations never count towards new work. Price evidence is required at assignment.
@@ -112,14 +106,15 @@ contract POLManager is PaidInventory {
 
     function preview(Hints calldata hints) external view returns (uint256 eligibleBase, bool canOpen, uint8 reason) {
         validate(hints);
-        (,,,, bool active,,,,,,,,,,) = manager.protocolConfig();
-        if (!active) return (0, false, 9);
+        Config memory c = config();
+        if (!c.active) return (0, false, 9);
         uint256 m = type(uint256).max;
-        (eligibleBase,) = eligibility([m, m, m]);
-        address[4] memory a = legs();
-        (uint256 free,,) = manager.gasAccount(address(0));
+        uint256[3] memory live;
+        (eligibleBase,, live) = eligibility(c, [m, m, m], hints.routes.length == 0 ? 10 : 6);
+        address[4] memory a = [address(0), c.zeal, c.igra, c.zeal];
+        (uint256 free,) = manager.gasReserve();
         canOpen = eligibleBase >= 2000 ether || (free < WorkCost.PURCHASE && eligibleBase != 0)
-            || pairable([manager.unbatched(address(0)), manager.unbatched(a[2]), manager.unbatched(a[1])], a);
+            || pairable(live, a);
         reason = canOpen ? 0 : 8;
     }
 
@@ -130,7 +125,12 @@ contract POLManager is PaidInventory {
 
     function processPOLWithHints(Hints calldata hints) external returns (Outcome) {
         validate(hints);
-        return request(keccak256(abi.encode(msg.sender, hints)));
+        for (uint256 i; i < hints.routes.length; i++) {
+            hintsUsed += hints.routes[i].length;
+        }
+        Outcome outcome = request(keccak256(abi.encode(msg.sender, hints)));
+        hintsUsed = 0;
+        return outcome;
     }
 
     function request(bytes32 context) private returns (Outcome result) {
@@ -150,7 +150,7 @@ contract POLManager is PaidInventory {
             abi.encode(block.chainid, msg.sender, address(this), purpose, proof, bytes32("ZEAL2/06/WITNESS/03"))
         );
         uint8 turn = rotation;
-        rotation = (turn + 1) % 6;
+        rotation = (turn + 1) % 8;
         // Keep rotation live even if a cold oracle read or a reservation runs out of gas.
         result = Outcome.Deferred;
         if (gasleft() > 24000) {
@@ -166,7 +166,7 @@ contract POLManager is PaidInventory {
     function advance(Witness calldata w, bytes32 ticket, uint8 kind, uint8 turn) external returns (Outcome) {
         if (msg.sender != address(this) || !running) revert Denied();
         uint256 entry = gasleft();
-        (uint256 free,,) = manager.gasAccount(address(0));
+        (uint256 free,) = manager.gasReserve();
         if (free <= WorkCost.DIRECT) {
             Cell storage native = cells[address(0)];
             uint256 available = w.opening[0] >= PoolMath.D ? 0 : native.processing + native.ready;
@@ -174,11 +174,7 @@ contract POLManager is PaidInventory {
                 bytes32 op = begin(w, kind + 3);
                 uint256 paid = manager.refill(ticket, available);
                 if (available != 0) {
-                    uint256 ticks = paid * PoolMath.D;
-                    uint256 first = ticks < native.processing ? ticks : native.processing;
-                    native.processing -= first;
-                    if (ticks > first) native.ready -= ticks - first;
-                    report(op, address(0));
+                    spendStock(op, address(0), paid * PoolMath.D);
                 }
                 emit JobResult(op, w.actor, kind + 3, Outcome.Complete);
                 return Outcome.Complete;
@@ -188,11 +184,32 @@ contract POLManager is PaidInventory {
         bool deferValuation;
         if (turn >= 3) {
             uint8 action = turn - 3;
-            (, address feed, address igra, address zeal,,,,,,,,,,, uint64 last) = manager.protocolConfig();
+            Config memory configNow = config();
+            address feed = configNow.feed;
+            address igra = configNow.igra;
+            address zeal = configNow.zeal;
+            uint64 last = configNow.last;
+            if (action >= 3) {
+                if (free < WorkCost.PURCHASE) return Outcome.Deferred;
+                if (action == 3) {
+                    IPriceOracle(feed).discover(10 - hintsUsed);
+                    return Outcome.Deferred;
+                }
+                if (!WorkCost.due(last) || !WorkCost.direct(w.actor) || free < WorkCost.forecast()) return Outcome.Deferred;
+                (WorkData.Request memory sale,) = IPriceOracle(feed).reprice(10 - hintsUsed);
+                if (sale.useful == 0) return Outcome.Deferred;
+                bytes32 id = begin(w, kind + 7);
+                WorkData.Receipt memory r = manager.settle(ticket, id, sale);
+                // Exact final units bind settlement to the pre-trade valuation and its output floor.
+                if (r.output != sale.minimum || r.top != 0) revert BadPayment();
+                credit(id, sale.output, r.output * PoolMath.D);
+                emit Converted(id, sale.input, sale.output, sale.amount, r.output);
+                return paidResult(id, w.actor, kind + 7, entry, r.units);
+            }
             bool ready = action < 2
                 ? locked[action * 2] != 0 && locked[action * 2 + 1] != 0
                     && block.timestamp >= (action == 0 ? maturityA : maturityB)
-                : (last == 0 || block.timestamp >= uint256(last) + 3600)
+                : WorkCost.due(last)
                     && (cells[address(0)].processing | cells[igra].processing | cells[zeal].processing
                                 | cells[address(0)].ready | cells[igra].ready | cells[zeal].ready) != 0;
             if (ready) {
@@ -202,8 +219,10 @@ contract POLManager is PaidInventory {
                 bool funded = WorkCost.direct(w.actor) && free >= WorkCost.forecast();
                 deferValuation = !funded && kind == 30 && action == 2;
                 if (funded) {
-                    if (action == 2 && free < WorkCost.PURCHASE && (WorkCost.TARGET - free) / 100 < WorkCost.forecast())
-                    {
+                    if (
+                        action == 2 && free < WorkCost.PURCHASE
+                            && !WorkCost.affordable(WorkCost.forecast(), WorkCost.TARGET - free)
+                    ) {
                         return Outcome.Deferred;
                     }
                     Work.Market memory m;
@@ -211,11 +230,7 @@ contract POLManager is PaidInventory {
                     bytes32 workId = begin(w, kind + 4 + action);
                     WorkData.Receipt memory receipt =
                         perform(ticket, workId, manager, m, IPriceOracle(feed), action, free, last);
-                    uint256 spent = entry - gasleft();
-                    WorkCost.check(spent, receipt.units);
-                    emit Metered(workId, spent, receipt.units);
-                    emit JobResult(workId, w.actor, kind + 4 + action, Outcome.Complete);
-                    return Outcome.Complete;
+                    return paidResult(workId, w.actor, kind + 4 + action, entry, receipt.units);
                 }
             }
         }
@@ -225,11 +240,11 @@ contract POLManager is PaidInventory {
         bytes32 job = operation(w, kind + 1);
         for (uint256 i; i < 3; ++i) {
             if (turn == 0) {
-                uint256[3] memory amounts = [w.opening[0], w.opening[1], w.opening[2]];
+                uint256[3] memory amounts = w.opening;
                 bool direct = pairable(amounts, assets);
                 uint256 eligible;
                 if (!direct && !deferValuation && (amounts[0] != 0 || amounts[1] != 0 || amounts[2] != 0)) {
-                    (eligible, amounts) = eligibility(amounts);
+                    (eligible, amounts,) = eligibility(config(), amounts, free < WorkCost.PURCHASE ? 0 : 10 - hintsUsed);
                 }
                 if (direct || eligible >= 2000 ether || (free < WorkCost.PURCHASE && eligible != 0)) {
                     bytes32 op = begin(w, kind);
@@ -250,13 +265,25 @@ contract POLManager is PaidInventory {
                     emit JobResult(op, w.actor, kind, Outcome.Complete);
                     return Outcome.Complete;
                 }
-            } else if (turn == 1 ? prepare(job, assets, kind + 1) : allocate(job, assets, kind + 1)) {
+            } else if (turn == 1
+                    ? prepare(job, assets, kind + 1)
+                    : free >= WorkCost.forecast() && allocate(job, assets, kind + 1)) {
                 emit JobResult(job, w.actor, kind + 1, Outcome.Complete);
                 return Outcome.Complete;
             }
             turn = (turn + 1) % 3;
         }
         return Outcome.Deferred;
+    }
+
+    function paidResult(bytes32 op, address actor, uint8 kind, uint256 entry, uint256 units)
+        private returns (Outcome)
+    {
+        uint256 spent = entry - gasleft();
+        WorkCost.check(spent, units);
+        emit Metered(op, spent, units);
+        emit JobResult(op, actor, kind, Outcome.Complete);
+        return Outcome.Complete;
     }
 
     function operation(Witness calldata w, uint8 kind) private pure returns (bytes32) {
@@ -270,7 +297,7 @@ contract POLManager is PaidInventory {
 
     function allocate(bytes32 op, address[4] memory assets, uint8 kind) private returns (bool) {
         if (cells[address(0)].ready == 0 || cells[assets[1]].ready == 0 || cells[assets[2]].ready == 0) return false;
-        (, address feed,,,,,,,,,,,,,) = manager.protocolConfig();
+        address feed = config().feed;
         (uint256 anchor, uint256 bridge, uint128[6] memory p) = IPriceOracle(feed).allocation();
         if (anchor == 0 || bridge == 0) return false;
         Admission.Pair[2] memory cores;

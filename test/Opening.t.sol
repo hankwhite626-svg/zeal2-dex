@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.30;
+import {PriceOracle} from "../src/core/PriceOracle.sol";
 
 import {ManagerSetup} from "./Manager.t.sol";
 import {DonationToken} from "./Activation.t.sol";
@@ -25,6 +26,7 @@ contract OpeningTest is ManagerSetup {
         super.setUp();
         pol = new POLManager(IPoolManager(address(m)));
         launch();
+        vm.etch(bindings.oracle,address(new PriceOracle(IPoolManager(address(m)))).code);
     }
 
     function testMixedAssetsRemainIndependent() external {
@@ -35,7 +37,7 @@ contract OpeningTest is ManagerSetup {
         Seed memory s = seed(100);
         s.key.asset1 = address(unpriced);
         s.amounts = [uint256(1000000 ether), 1000000 ether];
-        (bytes32 id,, uint128 minted) = m.seedPool{value: 1000000 ether}(s);
+        (bytes32 id,, uint128 minted) = m.seedPool{value: 100 ether + (1000000 ether)}(s, false);
         Add memory add = Add(id, 1, [uint256(1 ether), 1 ether], 1, [uint32(0), 0], address(this), END);
         (uint128 more,) = m.addLiquidity{value: 1 ether}(add);
         // Smallest input earning at least 2,000 base-asset units of POL at 100 bps.
@@ -50,17 +52,17 @@ contract OpeningTest is ManagerSetup {
         hints.assets = new address[](1);
         hints.assets[0] = address(unpriced);
         (uint256 value, bool canOpen, uint8 reason) = pol.preview(hints);
-        require(value == 0 && !canOpen && reason == 8);
+        require(value == 100 ether && !canOpen && reason == 8);
         require(m.unbatched(address(unpriced)) == earned);
         t.hop.assetIn = address(0);
         t.hop.assetOut = address(unpriced);
         m.swapExactIn{value: t.specified}(t);
         (value, canOpen, reason) = pol.preview(hints);
-        require(value == 2000 ether && canOpen && reason == 0);
+        require(value == 2100 ether && canOpen && reason == 0);
         IIndependentPool pool = IIndependentPool(m.poolAddress(id));
         uint256[2] memory out = pool.exitSelf(Exit(id, 1, minted + more, [uint256(1), 1], false, address(this), END));
         require(out[0] > 0 && out[1] > 0 && pool.account(address(this)).ordinary == 0);
-        require(m.unbatched(address(unpriced)) == earned && m.unbatched(address(0)) == earned);
+        require(m.unbatched(address(unpriced)) == earned && m.unbatched(address(0)) == earned + 100 ether * D);
         (uint256 base, uint256 ticks, uint256 surplus, bool covered) = m.custody(address(unpriced));
         require(covered && ticks == ((earned + D - 1) / D) * D && base == (earned + D - 1) / D && surplus == 0);
     }

@@ -16,10 +16,10 @@ interface InventoryVM {
 contract InventoryTest is Inventory {
     uint256 constant Q = 1 << 128;
     uint256 constant U = 1 ether * 250000;
-    uint256 constant COST = 0.165 ether;
+    uint256 constant COST = 1.65 ether;
     InventoryVM constant vm = InventoryVM(address(uint160(uint256(keccak256("hevm cheat code")))));
 
-    function legs() internal pure override returns (address[4] memory) {
+    function legs() internal pure returns (address[4] memory) {
         return [address(0), address(2), address(1), address(2)];
     }
 

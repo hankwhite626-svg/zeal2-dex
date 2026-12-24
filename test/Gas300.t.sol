@@ -43,11 +43,11 @@ contract Gas300Test {
         uint256[7] memory caps = [uint256(0.2 ether), 1 ether, 1.4 ether, 1.5 ether, 2 ether, 3 ether, 20 ether];
         uint256 ceiling = WorkCost.MAX_WORK * 1000 gwei;
         for (uint256 i; i < 7; ++i) {
-            require(work[i] * 1 ether / 100 == caps[i]);
-            require((caps[i] >= ceiling) == (i >= 2));
+            require(work[i] * 1 ether / 10 == caps[i] * 10);
+            require((caps[i] * 10 >= ceiling) == (i >= 1));
         }
-        require(ceiling == 1.4 ether && (140 ether - uint256(1)) / 100 < ceiling);
-        require(WorkCost.MAX_WORK * 1100 gwei == 1.54 ether);
+        require(ceiling == 2.7 ether && (27 ether - uint256(1)) / 10 < ceiling);
+        require(WorkCost.MAX_WORK * 1100 gwei == 2.97 ether);
         require(WorkCost.COST_LIMIT == 0.7 ether && WorkCost.UNIT_CAP == 700000);
     }
 }

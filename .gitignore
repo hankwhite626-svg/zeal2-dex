@@ -1,5 +1,6 @@
 .work/
 node_modules/
+crytic-export/
 out/
 cache/
 broadcast/
@@ -8,3 +9,14 @@ broadcast/
 
 __pycache__/
 *.pyc
+*.key
+*.pem
+*.p12
+*.pfx
+keystore/
+secrets/
+credentials/
+*.zip
+evidence/
+reports/
+*.trace

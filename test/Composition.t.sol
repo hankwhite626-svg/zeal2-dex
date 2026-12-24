@@ -47,9 +47,9 @@ contract CompositionTest is ManagerSetup {
         launch();
         z.mint(address(this), 2000);
         z.approve(address(m), 2000);
-        (bytes32 id,,) = m.seedPool{value: 1000}(seed(20));
+        (bytes32 id,,) = m.seedPool{value: 100 ether + (1000)}(seed(20), false);
         p = IIndependentPool(m.poolAddress(id));
-        (id,,) = m.seedPool{value: 1000}(seed(100));
+        (id,,) = m.seedPool{value: 100 ether + (1000)}(seed(100), false);
         q = IIndependentPool(m.poolAddress(id));
         caller = new ExternalCaller();
     }
@@ -60,11 +60,11 @@ contract CompositionTest is ManagerSetup {
         require(
             address(this).balance == before - 19 && address(caller).balance == 0 && z.balanceOf(address(caller)) == 0
         );
-        require(m.unbatched(address(0)) == 3000 && m.unbatched(address(z)) == 13500);
+        require(m.unbatched(address(0)) == 200 ether * 250000 + 3000 && m.unbatched(address(z)) == 13500);
         require(address(p).balance == 1099 && address(q).balance == 919);
         require(z.balanceOf(address(p)) == 910 && z.balanceOf(address(q)) == 1089);
-        (uint256 free, uint256 due,) = m.gasAccount(address(caller));
-        require(free == 300 ether && due == 0);
+        (uint256 free,) = m.gasReserve();
+        require(free == 300 ether);
     }
 
     function testOuterMinimumRollsBackBothSwaps() external {
@@ -73,8 +73,8 @@ contract CompositionTest is ManagerSetup {
         expect(ExternalCaller.AggregateLimit.selector);
         caller.compose{value: 100}(m, z, 82);
         require(pre == keccak256(abi.encode(p.account(address(this)), q.account(address(this)))));
-        require(m.unbatched(address(0)) == 0 && m.unbatched(address(z)) == 0);
-        require(address(m).balance == 300 ether && z.balanceOf(address(m)) == 0 && address(this).balance == before);
+        require(m.unbatched(address(0)) == 200 ether * 250000 + 0 && m.unbatched(address(z)) == 0);
+        require(address(m).balance == 500 ether && z.balanceOf(address(m)) == 0 && address(this).balance == before);
         require(
             address(p).balance == 1000 && address(q).balance == 1000 && z.balanceOf(address(p)) == 1000
                 && z.balanceOf(address(q)) == 1000
@@ -127,7 +127,7 @@ contract MatrixTest is ManagerSetup {
         SnapshotVm snapshots = SnapshotVm(address(vm));
         for (uint256 k; k < 3; k++) {
             uint16 f = tiers[k];
-            if (f != 50) m.seedPool{value: 1000}(seed(f));
+            if (f != 50) m.seedPool{value: 100 ether + (1000)}(seed(f), false);
             IIndependentPool p = IIndependentPool(m.poolAddress(m.poolId(address(0), address(z), f)));
             for (uint256 j; j < 8; j++) {
                 uint256 save = snapshots.snapshotState();
@@ -167,7 +167,7 @@ contract MatrixTest is ManagerSetup {
         );
         require(end.current[i] == (ui ? units : 2 * units) && end.tags[i] == (250000 - (ui ? 4 : 3) * units % 250000) % 250000);
         require(m.uiCredit(address(this), t.hop.assetIn) == (ui ? units : 0));
-        require(m.unbatched(t.hop.assetIn) == units * 3);
+        require(m.unbatched(t.hop.assetIn) == units * 3 + (reverse ? 0 : uint256(fee == 100 ? 200 ether : 100 ether) * 250000));
         (uint256 actual, uint256 ticks, uint256 surplus, bool covered) = m.custody(t.hop.assetIn);
         require(covered && ticks == actual * 250000 && surplus == 0);
     }

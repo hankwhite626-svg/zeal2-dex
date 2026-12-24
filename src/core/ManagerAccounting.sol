@@ -15,9 +15,23 @@ abstract contract ManagerAccounting is ILog {
     mapping(address => uint256) internal polTotal;
     mapping(address => uint256) internal income;
     mapping(address => mapping(address => uint256)) internal credits;
-    mapping(address => uint256) internal gasDue;
-    uint256 internal totalDue;
     uint256 internal free;
+
+    // The manager key enumerates distinct assets. Other keys enumerate registered pools.
+    mapping(address => bytes32[]) internal adjacency;
+    mapping(address => bool) internal indexedAsset;
+    address internal transient initiatingAsset;
+    uint256 internal transient incremental;
+
+    function neighbor(address token, uint256 index) external view returns (bytes32 item, uint256 count) {
+        bytes32[] storage list = adjacency[token];
+        count = list.length;
+        if (index < count) item = list[index];
+    }
+
+    function availableIncome(address token) public view returns (uint256) {
+        return income[token] - (token == initiatingAsset ? incremental : 0);
+    }
 
     // Keep the transient namespace in Chapter 05 order.
     uint256 internal transient usedUnits;
@@ -50,13 +64,13 @@ abstract contract ManagerAccounting is ILog {
         return income[asset];
     }
 
-    function gasAccount(address payee) external view returns (uint256 freeBase, uint256 dueBase, uint256 targetBase) {
-        return (free, gasDue[payee], WorkCost.TARGET);
+    function gasReserve() external view returns (uint256 freeBase, uint256 targetBase) {
+        return (free, WorkCost.TARGET);
     }
 
     function assigned(address asset) internal view returns (uint256 ticks) {
         ticks = polTotal[asset] + uiTotal[asset] + tagSum[asset];
-        if (asset == address(0)) ticks += (free + totalDue) * D;
+        if (asset == address(0)) ticks += free * D;
         if (ticks % D != 0) revert BadPayment();
     }
 
@@ -83,11 +97,36 @@ abstract contract ManagerAccounting is ILog {
         emit CustodyState(asset, actual, ticks);
     }
 
-    function enter(uint256 next, uint8 kind) internal returns (bytes32 op) {
+    function received(bytes32 op, address from, address asset, uint256 amount) internal {
+        emit AssetFlow(op, from, address(this), asset, amount, 0);
+    }
+
+    function receivedNative(bytes32 op) internal {
+        if (msg.value != 0) received(op, msg.sender, address(0), msg.value);
+    }
+
+    function nativeToPool(bytes32 op, address pool, uint256 native) internal {
+        if (native != 0) emit AssetFlow(op, address(this), pool, address(0), 0, native);
+    }
+
+    function completed(bytes32 op, uint8 kind) internal {
+        emit JobResult(op, msg.sender, kind, Outcome.Complete);
+    }
+
+    function requireIdle() internal view {
         if (phase != 0 || commitment != 0 || activePool != address(0)) revert BadPhase();
+    }
+
+    function enter(uint256 next, uint8 kind) internal returns (bytes32 op) {
+        requireIdle();
         phase = next;
         op = keccak256(abi.encode(++routeSeq, kind, bytes32(0)));
         emit GroupOpen(op, kind);
+    }
+
+    function updateTag(bytes32 id, address asset, uint32 previous, uint32 next) internal {
+        tags[id][asset] = next;
+        tagSum[asset] = tagSum[asset] - previous + next;
     }
 
     function postFee(
@@ -104,17 +143,28 @@ abstract contract ManagerAccounting is ILog {
         P.Fees memory k = P.fees(a, rate, ui != address(0));
         (uint256 units, uint256 next) = P.feeTag(oldTag, k.pol + k.ui);
         if (units != retained || next != newTag || units > a) revert BadPayment();
-        tags[id][asset] = newTag;
-        tagSum[asset] = tagSum[asset] - oldTag + newTag;
-        income[asset] += k.pol;
-        polTotal[asset] += k.pol;
+        updateTag(id, asset, oldTag, newTag);
+        if (phase == 6) {
+            initiatingAsset = asset;
+            incremental = k.pol;
+        }
+        if (!indexedAsset[asset]) {
+            indexedAsset[asset] = true;
+            adjacency[address(this)].push(bytes32(uint256(uint160(asset))));
+        }
         if (k.ui > 0) {
             credits[ui][asset] += k.ui;
             uiTotal[asset] += k.ui;
             emit UIState(ui, asset, credits[ui][asset]);
         }
-        emit Income(asset, income[asset]);
+        postIncome(asset, k.pol);
         emit TagChanged(id, asset, oldTag, newTag, retained, false);
+    }
+
+    function postIncome(address asset, uint256 ticks) internal {
+        income[asset] += ticks;
+        polTotal[asset] += ticks;
+        emit Income(asset, income[asset]);
     }
 
     function claimUI(address asset) external returns (uint256 base) {
@@ -126,25 +176,14 @@ abstract contract ManagerAccounting is ILog {
         credits[msg.sender][asset] = ticks % D;
         uiTotal[asset] -= base * D;
         emit UIState(msg.sender, asset, ticks % D);
-        deliverClaim(op, asset, base, 0, extra);
-    }
-
-    function claimGas() external returns (uint256 base) {
-        bytes32 op = enter(8, 22);
-        base = gasDue[msg.sender];
-        if (base == 0) revert NoProgress();
-        uint256 extra = surplus(address(0));
-        gasDue[msg.sender] = 0;
-        totalDue -= base;
-        deliverClaim(op, address(0), base, 1, extra);
-    }
-
-    function deliverClaim(bytes32 op, address asset, uint256 base, uint8 kind, uint256 extra) private {
-        Delivery.send(asset, msg.sender, base);
-        emit AssetFlow(op, address(this), msg.sender, asset, 0, base);
-        emit Claimed(msg.sender, asset, msg.sender, kind, base);
+        send(op, asset, msg.sender, base);
+        emit Claimed(msg.sender, asset, msg.sender, 0, base);
         reconcile(asset, extra);
-        emit JobResult(op, msg.sender, 21 + kind, Outcome.Complete);
+        completed(op, 21);
+        afterClaim();
+    }
+
+    function afterClaim() internal virtual {
         phase = 0;
     }
 
@@ -171,14 +210,14 @@ abstract contract ManagerAccounting is ILog {
             revert BadPhase();
         }
         callbackRequired = 0;
-        push(first, amount0);
-        push(second, amount1);
+        send(activeOp, first, activePool, amount0);
+        send(activeOp, second, activePool, amount1);
     }
 
-    function push(address asset, uint256 n) private {
+    function send(bytes32 op, address asset, address to, uint256 n) internal {
         if (n == 0) return;
-        Delivery.send(asset, activePool, n);
-        emit AssetFlow(activeOp, address(this), activePool, asset, 0, n);
+        Delivery.send(asset, to, n);
+        emit AssetFlow(op, address(this), to, asset, 0, n);
     }
 
     receive() external payable {
@@ -186,7 +225,7 @@ abstract contract ManagerAccounting is ILog {
             revert BadPayment();
         }
         nativeExpected = 0;
-        emit AssetFlow(activeOp, msg.sender, address(this), address(0), msg.value, 0);
+        receivedNative(activeOp);
     }
 
     function disarm() internal {

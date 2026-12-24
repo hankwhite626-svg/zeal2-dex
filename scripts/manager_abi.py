@@ -1,16 +1,16 @@
-"""Check each Integration 11.8 manager selector, its full ABI, and its tracked status."""
+"""Check each Draft 9 manager selector, its full ABI, and its tracked status."""
 import csv
 import json
 from pathlib import Path
 
-abi = Path("docs/integration-11.8/abi")
+abi = Path("docs/abi")
 expected = json.loads((abi / "IPoolManager.json").read_text())
 artifact = json.loads(Path("out/PoolManager.sol/PoolManager.json").read_text())
 actual = artifact["abi"]
 methods = artifact["methodIdentifiers"]
 rows = [r for r in csv.DictReader((abi / "selectors.tsv").read_text().splitlines(), delimiter="\t")
         if r["Contract"] == "IPoolManager"]
-assert len(rows) == 20
+assert len(rows) == 21
 assert len([v for v in actual if v["type"] == "constructor"]) == 1
 assert [v for v in actual if v["type"] == "receive"] == [{"type": "receive", "stateMutability": "payable"}]
 assert all(v in expected for v in actual if v["type"] not in ("constructor", "receive"))
@@ -22,11 +22,12 @@ notes = {
     "startPublic": "Bound POLManager only. Fresh public snapshot.",
     "refill": "Direct native refills only. No payment or swap.",
     "activate": "Local launch, rollback and retry. Real peer and marker rehearsals.",
-    "claimGas": "Claim a funded credit once.",
-    "claimUI": "Whole units only. Retain UI ticks.",
+    "claimUI": "Pay whole units, retain UI ticks and attempt optional work.",
     "fundPool": "Bound sender, operation, amounts and one consumption.",
     "protocolConfig": "15 outputs. Local and Galleon profiles with shared conversion clock.",
-    "gasAccount": "Free, due and target. Direct sender-paid profiles only.",
+    "gasReserve": "Free and target native reserve.",
+    "neighbor": "Registered pool IDs or the non-core income asset index.",
+    "availableIncome": "Opening income excluding current swap fees.",
     "custody": "Physical balance, assigned ticks, surplus and coverage.",
     "poolAddress": "One registered address per key.",
     "poolId": "Canonical sorted assets and validated fee.",
@@ -35,7 +36,8 @@ notes = {
 }
 for name in ["seedPool", "addLiquidity", "removeLiquidity", "swapExactIn", "swapExactOut"]:
     notes[name] = "Single-pool caller-funded requests."
-lines = ["# Integration 11.8 PoolManager function coverage", "",
+notes["seedPool"] = "Exact principal plus 100 iKAS for a new ID. Service=true pays 50 iKAS to the eligible sender on creation only."
+lines = ["# Draft 10 PoolManager function coverage", "",
          "Present means the selector and full ABI match. Functional limits remain as recorded below.",
          "The restricted payable receiver has no selector and is checked separately.", "",
          "| Function | Selector | Status | Scope |", "|---|---|---|---|"]
@@ -53,8 +55,8 @@ for row in rows:
         status = "Absent"
         scope = "11.8 POL integration"
     lines.append(f'| {name} | {row["Selector"]} | {status} | {scope} |')
-doc = Path("docs/testnet-prep/manager-abi.md")
+doc = Path("docs/manager-abi.md")
 if __import__("sys").argv[1:] == ["--write"]:
     doc.write_text("\n".join(lines) + "\n")
 assert doc.read_text() == "\n".join(lines) + "\n"
-print(f"PoolManager {len(methods)}/20 selectors present, {20-len(methods)} absent, no extra function or fallback")
+print(f"PoolManager {len(methods)}/21 selectors present, {21-len(methods)} absent, no extra function or fallback")

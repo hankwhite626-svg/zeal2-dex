@@ -4,15 +4,20 @@ pragma solidity 0.8.30;
 import {PoolMath} from "./PoolMath.sol";
 import {Ratio} from "./Ratio.sol";
 
-/// @dev Candidate order is native, IGRA, ZEAL2. Until independent evidence exists,
-/// extras have no eligible debit and cannot veto another candidate.
+/// @dev Core opening valuation and per-asset eligibility.
 library Opening {
-    uint256 internal constant NON_CORE_MIN = 300 ether;
+    uint256 internal constant NON_CORE_INVENTORY_MIN = 300 ether;
+
+    uint256 internal constant NON_CORE_OUTPUT_MIN = 300 ether;
+
+    function meetsOutput(uint256 amount) internal pure returns (bool) {
+        return amount >= NON_CORE_OUTPUT_MIN;
+    }
 
     // Amount-only prerequisite for a single independently valued unreserved asset.
-    // No evidence adapter is bound. Never infer a price from a hint.
+    // Never infer a price from a hint.
     function meetsMinimum(uint256 nativeValue) internal pure returns (bool) {
-        return nativeValue >= NON_CORE_MIN;
+        return nativeValue >= NON_CORE_INVENTORY_MIN;
     }
 
     struct Total {

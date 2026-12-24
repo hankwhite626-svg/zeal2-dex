@@ -311,49 +311,6 @@
       {
         "indexed": true,
         "internalType": "bytes32",
-        "name": "job",
-        "type": "bytes32"
-      },
-      {
-        "indexed": true,
-        "internalType": "address",
-        "name": "payee",
-        "type": "address"
-      },
-      {
-        "indexed": false,
-        "internalType": "uint256",
-        "name": "units",
-        "type": "uint256"
-      },
-      {
-        "indexed": false,
-        "internalType": "uint256",
-        "name": "cost",
-        "type": "uint256"
-      },
-      {
-        "indexed": false,
-        "internalType": "uint256",
-        "name": "freeAfter",
-        "type": "uint256"
-      },
-      {
-        "indexed": false,
-        "internalType": "uint256",
-        "name": "dueAfter",
-        "type": "uint256"
-      }
-    ],
-    "name": "GasCredit",
-    "type": "event"
-  },
-  {
-    "anonymous": false,
-    "inputs": [
-      {
-        "indexed": true,
-        "internalType": "bytes32",
         "name": "operation",
         "type": "bytes32"
       },
@@ -668,6 +625,61 @@
       }
     ],
     "name": "Registered",
+    "type": "event"
+  },
+  {
+    "anonymous": false,
+    "inputs": [
+      {
+        "indexed": true,
+        "internalType": "bytes32",
+        "name": "job",
+        "type": "bytes32"
+      },
+      {
+        "indexed": true,
+        "internalType": "address",
+        "name": "payer",
+        "type": "address"
+      },
+      {
+        "indexed": false,
+        "internalType": "uint256",
+        "name": "measured",
+        "type": "uint256"
+      },
+      {
+        "indexed": false,
+        "internalType": "uint256",
+        "name": "units",
+        "type": "uint256"
+      },
+      {
+        "indexed": false,
+        "internalType": "uint256",
+        "name": "calculated",
+        "type": "uint256"
+      },
+      {
+        "indexed": false,
+        "internalType": "uint256",
+        "name": "actual",
+        "type": "uint256"
+      },
+      {
+        "indexed": false,
+        "internalType": "bool",
+        "name": "sent",
+        "type": "bool"
+      },
+      {
+        "indexed": false,
+        "internalType": "uint256",
+        "name": "freeAfter",
+        "type": "uint256"
+      }
+    ],
+    "name": "Reimbursed",
     "type": "event"
   },
   {
@@ -1026,16 +1038,22 @@
     "type": "function"
   },
   {
-    "inputs": [],
-    "name": "claimGas",
+    "inputs": [
+      {
+        "internalType": "address",
+        "name": "token",
+        "type": "address"
+      }
+    ],
+    "name": "availableIncome",
     "outputs": [
       {
         "internalType": "uint256",
-        "name": "base",
+        "name": "",
         "type": "uint256"
       }
     ],
-    "stateMutability": "nonpayable",
+    "stateMutability": "view",
     "type": "function"
   },
   {
@@ -1123,14 +1141,8 @@
     "type": "function"
   },
   {
-    "inputs": [
-      {
-        "internalType": "address",
-        "name": "payee",
-        "type": "address"
-      }
-    ],
-    "name": "gasAccount",
+    "inputs": [],
+    "name": "gasReserve",
     "outputs": [
       {
         "internalType": "uint256",
@@ -1139,12 +1151,36 @@
       },
       {
         "internalType": "uint256",
-        "name": "dueBase",
+        "name": "targetBase",
         "type": "uint256"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "address",
+        "name": "token",
+        "type": "address"
       },
       {
         "internalType": "uint256",
-        "name": "targetBase",
+        "name": "index",
+        "type": "uint256"
+      }
+    ],
+    "name": "neighbor",
+    "outputs": [
+      {
+        "internalType": "bytes32",
+        "name": "item",
+        "type": "bytes32"
+      },
+      {
+        "internalType": "uint256",
+        "name": "count",
         "type": "uint256"
       }
     ],
@@ -1417,6 +1453,11 @@
         "internalType": "struct Seed",
         "name": "s",
         "type": "tuple"
+      },
+      {
+        "internalType": "bool",
+        "name": "service",
+        "type": "bool"
       }
     ],
     "name": "seedPool",

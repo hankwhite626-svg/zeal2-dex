@@ -6,7 +6,7 @@ import {PoolMath} from "./PoolMath.sol";
 library PoolId {
     function canonical(address x, address y, uint16 fee) internal pure returns (Key memory) {
         if (x == y) revert ILog.InvalidKey();
-        PoolMath.fees(1, fee, false);
+        PoolMath.checkFee(fee);
         return x < y ? Key(x, y, fee) : Key(y, x, fee);
     }
 

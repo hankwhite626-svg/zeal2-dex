@@ -8,6 +8,7 @@ import {
     Add,
     Exit,
     HopOrder,
+    Hop,
     Pool,
     LocalAccount,
     Sample,
@@ -33,7 +34,7 @@ contract IndependentPool is IIndependentPool {
 
     constructor(Key memory key, bool isCore) {
         if (key.asset0 >= key.asset1 || (isCore && key.feeBps != 50)) revert InvalidKey();
-        P.fees(1, key.feeBps, false);
+        P.checkFee(key.feeBps);
         state.key = key;
         id = keccak256(abi.encode(key));
         manager = msg.sender;
@@ -70,13 +71,26 @@ contract IndependentPool is IIndependentPool {
     }
 
     // The ring is chronological within its epoch. Only the boundary needs both full sums.
-    function coreWindow(bytes32 expected)
+    // Share the exact same active epoch, key and chronology checks as the core feed.
+    function legWindow(bytes32 expected, address input)
         external
+        view
+        returns (Hop memory hop, uint128[2] memory reserves, Sample memory cursor, Sample memory first, uint64 latest)
+    {
+        (, cursor, first, latest) = coreWindow(expected);
+        uint256 i = input == asset(0) ? 0 : 1;
+        if (input != asset(i)) revert InvalidKey();
+        hop = Hop(input, asset(1 - i), state.key.feeBps, state.epoch);
+        reserves = state.reserves;
+    }
+
+    function coreWindow(bytes32 expected)
+        public
         view
         idle
         returns (uint128[3] memory info, Sample memory cursor, Sample memory first, uint64 latest)
     {
-        if (!isCorePool || id != expected || state.status != 1 || state.epoch != 1) revert InvalidKey();
+        if (id != expected || state.status != 1) revert InvalidKey();
         info = [state.reserves[0], state.reserves[1], state.supply];
         cursor = ring.cursor;
         uint256 count = ring.count;
@@ -96,7 +110,7 @@ contract IndependentPool is IIndependentPool {
         Sample storage last = ring.samples[(base + count - 1) % History.N];
         Sample storage prev = ring.samples[(base + count - 2) % History.N];
         if (
-            last.epoch != 1 || prev.epoch != 1 || prev.time <= first.time || last.time <= prev.time
+            last.epoch != state.epoch || prev.epoch != state.epoch || prev.time <= first.time || last.time <= prev.time
                 || last.time >= block.timestamp
         ) revert InvalidKey();
         latest = last.time;

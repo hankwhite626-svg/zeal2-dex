@@ -19,15 +19,23 @@ abstract contract Settlement is ManagerAccounting {
         }
     }
 
-    function executeHop(bytes32 op, HopOrder memory order, bytes32 id, bytes32 beforeHash) internal {
-        LocalAccount memory l = snapshot(id);
-        if (keccak256(abi.encode(l)) != beforeHash) revert StaleEpoch(id);
-        settleHop(op, order, id, l);
+    function requireActive(LocalAccount memory l, bytes32 id, uint64 epoch) internal pure {
+        if (l.state.epoch != epoch || l.state.status != 1) revert StaleEpoch(id);
     }
 
-    function settleHop(bytes32 op, HopOrder memory order, bytes32 id, LocalAccount memory l) private {
+    // Re-read every account field and both tags after external funding.
+    function unchanged(bytes32 id, LocalAccount memory beforeState) internal view {
+        LocalAccount memory l = snapshot(id);
+        if (keccak256(abi.encode(l)) != keccak256(abi.encode(beforeState))) revert StaleEpoch(id);
+    }
+
+    function inputSide(LocalAccount memory l, address input) internal pure returns (uint256) {
+        return input == l.state.key.asset0 ? 0 : 1;
+    }
+
+    function settleHop(bytes32 op, HopOrder memory order, bytes32 id, LocalAccount memory l) internal {
         Hop memory h = order.hop;
-        uint256 side = h.assetIn == l.state.key.asset0 ? 0 : 1;
+        uint256 side = inputSide(l, h.assetIn);
         order.oldTag = l.tags[side];
         P.Fees memory fees = P.fees(order.amountIn, h.feeBps, order.ui != address(0));
         (uint256 retained,) = P.feeTag(order.oldTag, fees.pol + fees.ui);
@@ -42,8 +50,8 @@ abstract contract Settlement is ManagerAccounting {
         if (Delivery.funds(h.assetOut, address(this)) != beforeOutput + order.amountOut) {
             revert TransferMismatch(h.assetOut);
         }
-        if (native != 0) emit AssetFlow(op, address(this), pool, address(0), 0, native);
-        if (h.assetOut != address(0)) emit AssetFlow(op, pool, address(this), h.assetOut, order.amountOut, 0);
+        nativeToPool(op, pool, native);
+        if (h.assetOut != address(0)) received(op, pool, h.assetOut, order.amountOut);
         postFee(id, h.assetIn, order.amountIn, h.feeBps, order.ui, order.oldTag, next, fee);
         snapshot(id);
     }
@@ -53,11 +61,11 @@ abstract contract Settlement is ManagerAccounting {
     }
 
     function exchange(bytes32 op, Hop memory h, uint256 amount) private returns (uint256 out) {
-        bytes32 id = poolId(h.assetIn, h.assetOut, 50);
+        bytes32 id = poolId(h.assetIn, h.assetOut, h.feeBps);
         LocalAccount memory l = snapshot(id);
-        if (l.state.epoch != 1 || l.state.status != 1) revert StaleEpoch(id);
-        uint256 side = l.state.key.asset0 == h.assetIn ? 0 : 1;
-        out = P.exactIn(l.state.reserves[side], l.state.reserves[1 - side], amount, 50);
+        requireActive(l, id, h.epoch);
+        uint256 side = inputSide(l, h.assetIn);
+        out = P.exactIn(l.state.reserves[side], l.state.reserves[1 - side], amount, h.feeBps);
         uint256 x = surplus(h.assetIn);
         uint256 y = surplus(h.assetOut);
         committed(h.assetIn, amount * D);
@@ -71,16 +79,15 @@ abstract contract Settlement is ManagerAccounting {
     function deposit(bytes32 op, bytes32 id, uint256[2] memory budget, WorkData.Receipt memory result) private {
         LocalAccount memory l = snapshot(id);
         Key memory key = l.state.key;
-        uint256[2] memory costs = budget;
         uint256[2] memory paid;
         uint256[2] memory extra;
         uint32[2] memory next;
         for (uint256 i; i < 2; ++i) {
             address token = i == 0 ? key.asset0 : key.asset1;
             extra[i] = surplus(token);
-            committed(token, costs[i]);
+            committed(token, budget[i]);
             uint256 n;
-            (paid[i], n) = P.depositTag(l.tags[i], costs[i]);
+            (paid[i], n) = P.depositTag(l.tags[i], budget[i]);
             next[i] = uint32(n);
         }
         arm(op, key, paid, 0);
@@ -88,22 +95,21 @@ abstract contract Settlement is ManagerAccounting {
         uint256 native = key.asset0 == address(0) ? paid[0] : 0;
         (result.output, result.costs, actual) =
             IIndependentPool(activePool).depositLocal{value: native}(op, 1, budget, l.tags);
-        if (native != 0) emit AssetFlow(op, address(this), activePool, address(0), 0, native);
+        nativeToPool(op, activePool, native);
         disarm();
         if (result.output == 0) revert BadPayment();
         for (uint256 i; i < 2; ++i) {
             address token = i == 0 ? key.asset0 : key.asset1;
-            if (result.costs[i] != costs[i] || actual[i] != next[i]) revert BadPayment();
-            polTotal[token] -= costs[i];
-            tags[id][token] = next[i];
-            tagSum[token] = tagSum[token] - l.tags[i] + next[i];
+            if (result.costs[i] != budget[i] || actual[i] != next[i]) revert BadPayment();
+            polTotal[token] -= budget[i];
+            updateTag(id, token, l.tags[i], next[i]);
             emit TagChanged(id, token, l.tags[i], next[i], paid[i], true);
             reconcile(token, extra[i]);
         }
         snapshot(id);
     }
 
-    // No credit survives a failed peer postcondition. Pre-fund before any purchase.
+    // No payment survives a failed peer postcondition. Pre-fund before any purchase.
     function applyWork(
         bytes32 op,
         WorkData.Request memory job,
@@ -118,24 +124,29 @@ abstract contract Settlement is ManagerAccounting {
         }
         uint256 prior = surplus(address(0));
         uint256 ceiling = WorkCost.MAX_WORK * tx.gasprice;
-        if (ceiling > free || ceiling > job.useful / 100) revert NoProgress();
+        if (ceiling > free || !WorkCost.affordable(ceiling, job.useful)) revert NoProgress();
         WorkCost.mark(job.kind, job.input);
         if (job.kind < 2) {
             deposit(op, poolId(job.kind == 0 ? address(0) : igra, zeal, 50), job.budget, result);
         } else {
-            if (
-                block.timestamp == 0 || block.timestamp > type(uint64).max
-                    || (last != 0 && block.timestamp < uint256(last) + 3600)
-            ) revert NoProgress();
-            if (!coreToken(job.input, igra, zeal) || !coreToken(job.output, igra, zeal)) revert InvalidRoute();
-            if (job.input == job.output) revert InvalidRoute();
+            if (block.timestamp == 0 || block.timestamp > type(uint64).max || !WorkCost.due(last)) revert NoProgress();
+            if (!coreToken(job.output, igra, zeal) || job.input == job.output) revert InvalidRoute();
             uint256 amount = job.amount;
             address source = job.input;
-            if (source != zeal && job.output != zeal) {
-                amount = exchange(op, Hop(source, zeal, 50, 1), amount);
-                source = zeal;
+            if (!coreToken(source, igra, zeal)) {
+                if (free < WorkCost.PURCHASE || amount * D > availableIncome(source)) revert InvalidWitness();
+                income[source] -= amount * D;
+                emit Income(source, income[source]);
             }
-            result.output = exchange(op, Hop(source, job.output, 50, 1), amount);
+            // Market budgets pack fee, epoch and the optional intermediate address.
+            uint256 route = job.budget[0];
+            if (job.budget[1] != 0) {
+                address mid = address(uint160(route >> 80));
+                amount = exchange(op, Hop(source, mid, uint16(route), uint64(route >> 16)), amount);
+                source = mid;
+                route = job.budget[1];
+            }
+            result.output = exchange(op, Hop(source, job.output, uint16(route), uint64(route >> 16)), amount);
             if (result.output == 0 || result.output != job.minimum) revert LimitViolation();
             if (free < WorkCost.PURCHASE && job.output == address(0)) {
                 if (result.output > WorkCost.TARGET - free) revert LimitViolation();
@@ -147,17 +158,22 @@ abstract contract Settlement is ManagerAccounting {
         }
         // Remaining gas excludes the two ancestor holdbacks. The peer independently
         // checks this estimate against its own same-frame measurement before returning.
-        uint256 g = (meter - gasleft()) * 55 / 100;
+        uint256 measured = meter - gasleft();
+        // Return the full estimate for the peer's independent meter bounds.
+        result.units = measured * 55 / 100;
+        uint256 g = WorkCost.clip(result.units, WorkCost.UNIT_CAP - usedUnits, WorkCost.costLimit() - usedCost, tx.gasprice);
         uint256 q = g * tx.gasprice;
-        if (usedUnits + g > WorkCost.UNIT_CAP || usedCost + q > WorkCost.costLimit()) revert CapExceeded();
-        result.units = g;
-        usedUnits += g;
-        usedCost += q;
-        free -= q;
-        totalDue += q;
-        gasDue[payer] += q;
+        // clip bounds each addition by the corresponding checked remainder.
+        unchecked { usedUnits += g; }
+        bool sent;
+        if (q != 0) {
+            free -= q;
+            assembly ("memory-safe") { sent := call(5000, payer, q, 0, 0, 0, 0) }
+            if (sent) { unchecked { usedCost += q; } }
+            else free += q;
+        }
         reconcile(address(0), prior);
-        emit GasCredit(op, payer, g, q, free, gasDue[payer]);
+        emit Reimbursed(op, payer, measured, g, q, sent ? q : 0, sent, free);
     }
 
     function coreToken(address token, address igra, address zeal) private pure returns (bool) {

@@ -4,7 +4,7 @@ import {WorkCost} from "../libraries/WorkCost.sol";
 
 import {Settlement} from "./Settlement.sol";
 import {PoolCreation} from "./PoolCreation.sol";
-import {IIndependentPool, Key, Seed, Outcome, LocalAccount} from "../interfaces/ZEAL2Interfaces.sol";
+import {IIndependentPool, Key, Seed, LocalAccount} from "../interfaces/ZEAL2Interfaces.sol";
 import {PoolId} from "../libraries/PoolId.sol";
 import {PoolMath as P} from "../libraries/PoolMath.sol";
 import {Delivery} from "../libraries/Delivery.sol";
@@ -18,15 +18,18 @@ abstract contract Activation is Settlement, PoolCreation {
         address zealDonor;
         uint256[4] amounts;
     }
-    address internal immutable igraToken;
-    address internal immutable zealToken;
-    address private immutable nativeDonor;
-    address private immutable igraDonor;
-    address private immutable zealDonor;
-    uint256 internal immutable a0;
-    uint256 internal immutable a1;
-    uint256 internal immutable b0;
-    uint256 internal immutable b1;
+    // Constructor-only token bindings, like the donor addresses below.
+    // Read the same slots across calls instead of embedding repeated address literals.
+    address internal igraToken;
+    address internal zealToken;
+    // Constructor-only storage. No runtime write paths or setters.
+    address private nativeDonor;
+    address private igraDonor;
+    address private zealDonor;
+    uint256 internal a0;
+    uint256 internal a1;
+    uint256 internal b0;
+    uint256 internal b1;
     bool internal activated;
 
     constructor(Plan memory p) {
@@ -52,6 +55,13 @@ abstract contract Activation is Settlement, PoolCreation {
         LocalAccount memory empty = pool.account(address(0));
         if (PoolId.id(empty.state.key) != id || empty.state.epoch != 0 || empty.state.status != 0) revert InvalidKey();
         registry[id] = address(pool);
+        if (key.asset0 == address(this) || key.asset1 == address(this)) revert InvalidKey();
+        adjacency[key.asset0].push(id);
+        adjacency[key.asset1].push(id);
+        if (core) {
+            indexedAsset[key.asset0] = true;
+            indexedAsset[key.asset1] = true;
+        }
         emit Registered(id, address(pool));
     }
 
@@ -59,7 +69,7 @@ abstract contract Activation is Settlement, PoolCreation {
         if (activated || msg.sender != nativeDonor) revert Denied();
         if (msg.value != a0 + WorkCost.TARGET) revert BadPayment();
         bytes32 op = enter(9, 20);
-        emit AssetFlow(op, msg.sender, address(this), address(0), msg.value, 0);
+        receivedNative(op);
         uint256 nativeExtra = surplus(address(0)) - msg.value;
         uint256 igraExtra = surplus(igraToken);
         uint256 zealExtra = surplus(zealToken);
@@ -77,7 +87,7 @@ abstract contract Activation is Settlement, PoolCreation {
         reconcile(zealToken, zealExtra);
         activated = true;
         emit Activated(PoolId.id(a), PoolId.id(b), free);
-        emit JobResult(op, msg.sender, 20, Outcome.Complete);
+        completed(op, 20);
         phase = 0;
     }
 
@@ -87,16 +97,12 @@ abstract contract Activation is Settlement, PoolCreation {
         uint256 available = Delivery.funds(asset, from);
         if (available < n || opening > type(uint256).max - n) revert BadPayment();
         bytes memory data = abi.encodeWithSignature("transferFrom(address,address,uint256)", from, address(this), n);
-        bool ok;
-        assembly ("memory-safe") {
-            ok := call(gas(), asset, 0, add(data, 32), mload(data), 0, 32)
-            ok := and(ok, or(iszero(returndatasize()), and(eq(returndatasize(), 32), eq(mload(0), 1))))
-        }
+        bool ok = Delivery.transferToken(asset, data);
         if (!ok || Delivery.funds(asset, address(this)) != opening + n || Delivery.funds(asset, from) != available - n)
         {
             revert TransferMismatch(asset);
         }
-        emit AssetFlow(op, from, address(this), asset, n, 0);
+        received(op, from, asset, n);
     }
 
     function seedCore(bytes32 op, IIndependentPool pool, Key memory key, uint256[2] memory amounts) private {
@@ -106,7 +112,7 @@ abstract contract Activation is Settlement, PoolCreation {
         uint128 minted =
             pool.seedLocal{value: native}(op, Seed(key, 0, amounts, expected, address(this), type(uint64).max), true);
         disarm();
-        if (native > 0) emit AssetFlow(op, address(this), address(pool), address(0), 0, native);
+        nativeToPool(op, address(pool), native);
         LocalAccount memory l = pool.account(address(this));
         if (
             minted != expected || l.state.pol != expected || l.state.supply != expected || l.state.epoch != 1

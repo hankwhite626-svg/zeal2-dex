@@ -19,8 +19,6 @@ abstract contract Inventory is ILog {
     uint64 internal maturityA;
     uint64 internal maturityB;
 
-    function legs() internal view virtual returns (address[4] memory);
-
     function stock(address asset) external view returns (uint256 processing, uint256 ready) {
         Cell storage c = cells[asset];
         return (c.processing, c.ready);
@@ -37,6 +35,18 @@ abstract contract Inventory is ILog {
 
     function credit(bytes32 op, address asset, uint256 ticks) internal {
         cells[asset].processing += ticks;
+        report(op, asset);
+    }
+
+    // Refill and exchange both spend processing inventory before ready surplus.
+    function spendStock(bytes32 op, address asset, uint256 ticks) internal {
+        Cell storage c = cells[asset];
+        if (ticks > c.processing) {
+            c.ready -= ticks - c.processing;
+            c.processing = 0;
+        } else {
+            c.processing -= ticks;
+        }
         report(op, asset);
     }
 

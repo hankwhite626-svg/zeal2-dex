@@ -29,7 +29,7 @@ interface ReserveVm {
     function store(address target, bytes32 slot, bytes32 value) external;
 }
 
-contract BoundPOLTest is ManagerSetup {
+abstract contract BoundFixture is ManagerSetup {
     IPOLManager pol;
     IIndependentPool ordinary;
     uint256 constant D = 250000;
@@ -61,8 +61,26 @@ contract BoundPOLTest is ManagerSetup {
         launch();
         Seed memory s = seed(100);
         s.amounts = [uint256(1000000 ether), 1000000 ether];
-        (bytes32 id,,) = m.seedPool{value: 1000000 ether}(s);
+        prepareSeed();
+        (bytes32 id,,) = m.seedPool{value: 100 ether + (1000000 ether)}(s, false);
+        checkSeed();
         ordinary = IIndependentPool(m.poolAddress(id));
+    }
+
+    // Match the R3 zero-income opening by creating a backed 100 iKAS reserve
+    // deficit before each fixture seed. The real child must close it exactly.
+    function prepareSeed() internal {
+        (uint256 f,) = m.gasReserve();
+        require(f == 300 ether && m.unbatched(address(0)) == 0);
+        ReserveVm(address(vm)).store(address(m), bytes32(uint256(7)), bytes32(uint256(200 ether)));
+        vm.deal(address(m), address(m).balance - 100 ether);
+    }
+
+    function checkSeed() internal {
+        (uint256 f,) = m.gasReserve();
+        require(f == 300 ether && m.unbatched(address(0)) == 0);
+        // Complete the rotation so time-sensitive legacy cases retain their turn.
+        for (uint256 i; i < 7; ++i) pol.processPOL();
     }
 
     function nativeStock() internal view returns (uint256) {
@@ -70,12 +88,14 @@ contract BoundPOLTest is ManagerSetup {
         return amount;
     }
 
-    function spend(uint256 amount) private {
+    function spend(uint256 amount) internal {
         Trade memory t = trade(100, false, amount, 1);
         t.ui = address(0);
         m.swapExactIn{value: amount}(t);
     }
+}
 
+contract BoundPOLTest is BoundFixture {
     function testAutomaticOpeningCutoffAndNoRepeat() external {
         spend(OPEN - 25000 ether);
         spend(20000 ether);
@@ -124,7 +144,9 @@ contract BoundPOLTest is ManagerSetup {
         Seed memory s = seed(100);
         s.key = Key(address(0), address(token), 100);
         s.amounts = [uint256(1000000 ether), 1000000 ether];
-        m.seedPool{value: 1000000 ether}(s);
+        prepareSeed();
+        m.seedPool{value: 100 ether + (1000000 ether)}(s, false);
+        checkSeed();
         Trade memory t = trade(100, true, 1000000 ether, 1);
         t.hop.assetIn = address(token);
         t.ui = address(0);
@@ -139,12 +161,12 @@ contract BoundPOLTest is ManagerSetup {
             pol.processPOLWithHints(hints);
         }
         require(m.unbatched(address(token)) == 600 ether * D);
-        (uint256 f, uint256 due,) = m.gasAccount(address(this));
-        require(f == 100 ether && due == 0);
+        (uint256 f,) = m.gasReserve();
+        require(f == 100 ether);
         spend(TWO);
         pol.processPOLWithHints(hints);
-        (f, due,) = m.gasAccount(address(this));
-        require(f == 102 ether && due == 0);
+        (f,) = m.gasReserve();
+        require(f == 102 ether);
         (uint256 actual, uint256 assigned,, bool covered) = m.custody(address(token));
         require(covered && actual == 600 ether && assigned == m.unbatched(address(token)));
     }
@@ -173,20 +195,20 @@ contract BoundPOLTest is ManagerSetup {
 
     // Isolated precondition only. No actual gas credit or claim is simulated as successful.
     function lowerReserve(uint256 amount) private {
-        ReserveVm(address(vm)).store(address(m), bytes32(uint256(9)), bytes32(300 ether - amount));
+        ReserveVm(address(vm)).store(address(m), bytes32(uint256(7)), bytes32(300 ether - amount));
         vm.deal(address(m), address(m).balance - amount);
-        (uint256 free,,) = m.gasAccount(address(this));
+        (uint256 free,) = m.gasReserve();
         require(free == 300 ether - amount);
     }
 
     function testDirectRefillCutoffAndInclusiveThreshold() external {
         lowerReserve(1 ether);
         spend(TWO);
-        (uint256 free,,) = m.gasAccount(address(this));
+        (uint256 free,) = m.gasReserve();
         require(free == 299 ether && m.unbatched(address(0)) == TWO * 150);
         require(pol.processPOL() == Outcome.Complete);
-        (uint256 afterRefill, uint256 due,) = m.gasAccount(address(this));
-        require(afterRefill == 300 ether && due == 0 && m.unbatched(address(0)) == TWO * 150 - 1 ether * D);
+        (uint256 afterRefill,) = m.gasReserve();
+        require(afterRefill == 300 ether && m.unbatched(address(0)) == TWO * 150 - 1 ether * D);
         require(nativeStock() == 0);
         lowerReserve(1 ether - 1);
         pol.processPOL();
@@ -198,14 +220,14 @@ contract BoundPOLTest is ManagerSetup {
         lowerReserve(300 ether);
         spend(500000 ether);
         spend(OPEN);
-        (uint256 free, uint256 due,) = m.gasAccount(address(this));
-        require(free == 300 ether && due == 0);
+        (uint256 free,) = m.gasReserve();
+        require(free == 300 ether);
         for (uint256 i; i < 6; ++i) {
             pol.processPOL();
         }
         require(nativeStock() == OPEN * 150 && m.unbatched(address(0)) == 0);
-        (free, due,) = m.gasAccount(address(this));
-        require(free == 300 ether && due == 0);
+        (free,) = m.gasReserve();
+        require(free == 300 ether);
     }
 
     function testDepletedReserveLowVolumeRecovery() external {
@@ -213,8 +235,8 @@ contract BoundPOLTest is ManagerSetup {
         for (uint256 i = 1; i <= 300; ++i) {
             spend(ONE);
             pol.processPOL();
-            (uint256 free, uint256 due,) = m.gasAccount(address(this));
-            require(free == i * 1 ether && due == 0);
+            (uint256 free,) = m.gasReserve();
+            require(free == i * 1 ether);
             (uint256 base, uint256 assigned, uint256 extra, bool ok) = m.custody(address(0));
             require(ok && assigned == base * D && extra == 0 && nativeStock() == 0);
         }
@@ -226,9 +248,9 @@ contract BoundPOLTest is ManagerSetup {
         pol.processPOL();
         lowerReserve(20 ether);
         require(pol.processPOL() == Outcome.Complete);
-        (uint256 free, uint256 due,) = m.gasAccount(address(this));
+        (uint256 free,) = m.gasReserve();
         (uint256 remaining, uint256 ready) = pol.stock(address(0));
-        require(free == 300 ether && due == 0 && remaining == OPEN * 150 - 20 ether * D && ready == 0);
+        require(free == 300 ether && remaining == OPEN * 150 - 20 ether * D && ready == 0);
         pol.processPOL();
         require(nativeStock() == remaining);
         (uint256 actual, uint256 assigned, uint256 surplus, bool ok) = m.custody(address(0));
@@ -309,7 +331,9 @@ contract BoundPOLTest is ManagerSetup {
         Seed memory s = seed(100);
         s.key = address(x) < address(z) ? Key(address(x), address(z), 100) : Key(address(z), address(x), 100);
         s.amounts = [uint256(1000000 ether), 1000000 ether];
-        m.seedPool(s);
+        prepareSeed();
+        m.seedPool{value: 100 ether}(s, false);
+        checkSeed();
         Trade memory t = trade(100, true, 5335000 ether / divisor, 1);
         t.ui = address(0);
         m.swapExactIn(t);
@@ -353,8 +377,8 @@ contract BoundPOLTest is ManagerSetup {
                 pol.processPOL();
             }
             require(locks == keccak256(abi.encode(pol.reserved())));
-            (uint256 free, uint256 due,) = m.gasAccount(caller);
-            require(free == 300 ether && due == 0);
+            (uint256 free,) = m.gasReserve();
+            require(free == 300 ether);
         }
     }
 
@@ -367,8 +391,8 @@ contract BoundPOLTest is ManagerSetup {
         (, uint256 afterRefill) = pol.stock(address(0));
         require(before == afterRefill + 20 ether * D);
         require(locked == keccak256(abi.encode(pol.reserved())));
-        (uint256 free, uint256 due,) = m.gasAccount(address(this));
-        require(free == 300 ether && due == 0);
+        (uint256 free,) = m.gasReserve();
+        require(free == 300 ether);
     }
 
     function testFuzzTenSwapReconciliation(uint48 raw) external {
@@ -394,8 +418,8 @@ contract BoundPOLTest is ManagerSetup {
             require(address(ordinary).balance + address(m).balance == 1000300 ether + supplied);
             (uint256 base, uint256 ticks, uint256 extra, bool ok) = m.custody(address(0));
             require(ok && ticks == base * D && extra == 0);
-            (uint256 free, uint256 due,) = m.gasAccount(address(this));
-            require(free == 300 ether && due == 0);
+            (uint256 free,) = m.gasReserve();
+            require(free == 300 ether);
         }
     }
 

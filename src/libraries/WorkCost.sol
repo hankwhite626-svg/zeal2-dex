@@ -5,16 +5,31 @@ import {ILog} from "../interfaces/ZEAL2Interfaces.sol";
 
 /// @dev Trial bounds only. Arithmetic cannot establish payer identity or certify a measured bill.
 library WorkCost {
+    uint256 internal constant INTERVAL = 14400;
+
+    function due(uint64 last) internal view returns (bool) {
+        return last == 0 || block.timestamp >= uint256(last) + INTERVAL;
+    }
+
+    function affordable(uint256 cost, uint256 value) internal pure returns (bool) {
+        return cost <= value / 10;
+    }
+
+    // R2 requires the lower of input and final output values.
+    function basis(uint256 input, uint256 output) internal pure returns (uint256) {
+        return input < output ? input : output;
+    }
+
     uint256 internal constant TARGET = 300 ether;
     uint256 internal constant DIRECT = 299 ether;
     uint256 internal constant PURCHASE = 150 ether;
     uint256 internal constant LOCAL_CHAIN = 31337;
-    uint256 internal constant CHILD = 1_250_000;
+    uint256 internal constant CHILD = 2_500_000;
     uint256 internal constant RETURN_RESERVE = 20_000;
-    // At most one 63/64 holdback after the explicit return reserve.
-    // Subtract both even if part of the reserve was consumed before forwarding.
-    uint256 internal constant METER = CHILD - RETURN_RESERVE - CHILD / 64;
-    uint256 internal constant MAX_WORK = 1_400_000;
+    // Both nested calls retain gas under EIP-150. Budget each holdback
+    // at the full child limit to avoid billing unused ancestor gas.
+    uint256 internal constant METER = CHILD - 2 * (CHILD / 64);
+    uint256 internal constant MAX_WORK = 2_700_000;
     uint256 internal constant UNIT_CAP = 700_000;
 
     uint256 internal constant GALLEON = 38836;
@@ -40,6 +55,11 @@ library WorkCost {
         if (spent < 120000) revert ILog.NoProgress();
         if (spent - 120000 < lower) lower = spent - 120000;
         if (units * 100 > lower * 90 || units * 100 < (spent + 150000) * 30) revert ILog.NoProgress();
+    }
+
+    // The caller validates the network and nonzero transaction price.
+    function clip(uint256 raw, uint256 unitsLeft, uint256 costLeft, uint256 price) internal pure returns (uint256) {
+        return basis(basis(raw, unitsLeft), costLeft / price);
     }
 
     function forecast() internal view returns (uint256) {

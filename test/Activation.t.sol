@@ -75,8 +75,8 @@ contract ActivationTest {
         LocalAccount memory first = IIndependentPool(m.poolAddress(a)).account(address(this));
         LocalAccount memory second = IIndependentPool(m.poolAddress(b)).account(address(this));
         require(first.state.pol == 200 && second.state.pol == 1200 && first.ordinary == 0 && second.ordinary == 0);
-        (uint256 free, uint256 due, uint256 target) = m.gasAccount(address(this));
-        require(free == 300 ether && due == 0 && target == free);
+        (uint256 free, uint256 target) = m.gasReserve();
+        require(free == 300 ether && target == free);
         vm.expectRevert(abi.encodeWithSelector(ILog.Denied.selector));
         m.activate{value: payment}();
     }

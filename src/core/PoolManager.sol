@@ -6,7 +6,6 @@ import {WorkCost} from "../libraries/WorkCost.sol";
 import {Activation} from "./Activation.sol";
 import {PoolId} from "../libraries/PoolId.sol";
 import {PoolMath as P} from "../libraries/PoolMath.sol";
-import {Delivery} from "../libraries/Delivery.sol";
 import {
     IIndependentPool,
     IUser,
@@ -38,8 +37,9 @@ contract PoolManager is Activation, IUser {
     address private immutable boundOracle;
     bytes32 private immutable runtimeCommitment;
     uint256 private immutable network;
-    bytes32 private immutable coreA;
-    bytes32 private immutable coreB;
+    // Constructor-only identifiers, with no runtime setters.
+    bytes32 private coreA;
+    bytes32 private coreB;
 
     constructor(Plan memory plan, Bindings memory peers) Activation(plan) {
         if (peers.chain != block.chainid || peers.manager != address(this)) revert InvalidKey();
@@ -122,7 +122,7 @@ contract PoolManager is Activation, IUser {
     }
 
     function complete(bytes32 op, uint8 kind) private {
-        emit JobResult(op, msg.sender, kind, Outcome.Complete);
+        completed(op, kind);
         phase = 0;
     }
 
@@ -133,41 +133,48 @@ contract PoolManager is Activation, IUser {
         return extra - msg.value;
     }
 
-    function send(bytes32 op, address asset, address to, uint256 n) private {
-        if (n == 0) return;
-        Delivery.send(asset, to, n);
-        emit AssetFlow(op, address(this), to, asset, 0, n);
-    }
-
-    function fundLiquidity(bytes32 op, Key memory k, uint256[2] memory paid, uint256 maxNative, address owner)
+    function fundLiquidity(bytes32 op, Key memory k, uint256[2] memory paid, uint256 required)
         private
         returns (uint256[2] memory extra)
     {
-        if (msg.value != (k.asset0 == address(0) ? maxNative : 0)) revert BadPayment();
+        if (msg.value != required) revert BadPayment();
         extra = [opening(k.asset0), opening(k.asset1)];
-        if (k.asset0 == address(0)) emit AssetFlow(op, msg.sender, address(this), address(0), msg.value, 0);
-        else collect(op, k.asset0, owner, paid[0]);
-        collect(op, k.asset1, owner, paid[1]);
+        receivedNative(op);
+        if (k.asset0 != address(0)) collect(op, k.asset0, msg.sender, paid[0]);
+        collect(op, k.asset1, msg.sender, paid[1]);
     }
 
-    function finishLiquidity(bytes32 op, Key memory k, uint256 native, uint256[2] memory extra, uint8 kind) private {
-        if (native != 0) emit AssetFlow(op, address(this), activePool, address(0), 0, native);
-        disarm();
-        send(op, address(0), msg.sender, msg.value - native);
+    function reconcilePair(Key memory k, uint256[2] memory extra) private {
         reconcile(k.asset0, extra[0]);
         reconcile(k.asset1, extra[1]);
+    }
+
+    function finishLiquidity(
+        bytes32 op, Key memory k, uint256 native, uint256[2] memory extra, uint8 kind, uint256 returnToSender
+    ) private {
+        nativeToPool(op, activePool, native);
+        disarm();
+        send(op, address(0), msg.sender, returnToSender);
+        reconcilePair(k, extra);
         complete(op, kind);
     }
 
-    function seedPool(Seed calldata s) external payable returns (bytes32 id, uint64 epoch, uint128 minted) {
+    uint256 private constant POOL_CREATION_FEE = 100 ether;
+
+    function seedPool(Seed calldata s, bool service) external payable returns (bytes32 id, uint64 epoch, uint128 minted) {
         bytes32 op = start(s.recipient, s.deadline, 3);
         id = PoolId.id(s.key);
         if (id == coreA || id == coreB) revert InvalidKey();
-        P.fees(1, s.key.feeBps, false);
+        P.checkFee(s.key.feeBps);
         uint256 expected = P.seed(s.amounts[0], s.amounts[1]);
         if (expected < s.minShares) revert LimitViolation();
-        if (registry[id] == address(0)) {
+        bool fresh = registry[id] == address(0);
+        uint256 fee = fresh ? POOL_CREATION_FEE : 0;
+        uint256 native = s.key.asset0 == address(0) ? s.amounts[0] : 0;
+        uint256 prior;
+        if (fresh) {
             if (s.previousEpoch != 0) revert StaleEpoch(id);
+            if (native == 0) prior = opening(address(0));
             registerPool(s.key, false);
         } else {
             LocalAccount memory l = snapshot(id);
@@ -177,30 +184,42 @@ contract PoolManager is Activation, IUser {
             ) revert StaleEpoch(id);
         }
         epoch = s.previousEpoch + 1;
-        uint256[2] memory extra = fundLiquidity(op, s.key, s.amounts, s.amounts[0], msg.sender);
+        uint256[2] memory extra = fundLiquidity(op, s.key, s.amounts, native + fee);
         arm(op, s.key, s.amounts, 0);
-        minted = IIndependentPool(activePool).seedLocal{value: msg.value}(op, s, false);
+        minted = IIndependentPool(activePool).seedLocal{value: native}(op, s, false);
         if (minted != expected || snapshot(id).state.epoch != epoch) revert BadPayment();
-        finishLiquidity(op, s.key, msg.value, extra, 3);
+        uint256 ui;
+        if (fresh) {
+            if (service) {
+                if (msg.sender != tx.origin || msg.sender.code.length != 0 || tx.gasprice == 0) revert Denied();
+                ui = 50 ether;
+            }
+            postIncome(address(0), (fee - ui) * D);
+        }
+        finishLiquidity(op, s.key, native, extra, 3, ui);
+        if (fresh) {
+            if (native == 0) reconcile(address(0), prior);
+            afterClaim();
+        }
     }
 
     function addLiquidity(Add calldata p) external payable returns (uint128 minted, uint256[2] memory paid) {
         bytes32 op = start(p.recipient, p.deadline, 4);
         LocalAccount memory l = snapshot(p.pool);
-        if (l.state.status != 1 || l.state.epoch != p.epoch) revert StaleEpoch(p.pool);
+        requireActive(l, p.pool, p.epoch);
         Key memory k = l.state.key;
         P.Mint memory m = P.mint(
             l.state.reserves[0], l.state.reserves[1], l.state.supply, P.scaled(p.maxima[0]), P.scaled(p.maxima[1]), true
         );
         if (m.shares == 0) revert ZeroShares();
         uint256[2] memory cost = [m.x / D, m.y / D];
-        uint256[2] memory extra = fundLiquidity(op, k, cost, p.maxima[0], msg.sender);
-        if (keccak256(abi.encode(l)) != keccak256(abi.encode(snapshot(p.pool)))) revert StaleEpoch(p.pool);
+        uint256[2] memory extra = fundLiquidity(op, k, cost, k.asset0 == address(0) ? p.maxima[0] : 0);
+        unchanged(p.pool, l);
         uint256 native = k.asset0 == address(0) ? cost[0] : 0;
         arm(op, k, cost, 0);
         (minted, paid) = IIndependentPool(activePool).addLocal{value: native}(op, p);
         if (minted != m.shares || paid[0] != cost[0] || paid[1] != cost[1]) revert BadPayment();
-        finishLiquidity(op, k, native, extra, 4);
+        finishLiquidity(op, k, native, extra, 4, msg.value - native);
     }
 
     function removeLiquidity(Exit calldata p) external returns (uint256[2] memory received) {
@@ -209,8 +228,7 @@ contract PoolManager is Activation, IUser {
         uint256[2] memory extra = [surplus(k.asset0), surplus(k.asset1)];
         received = IIndependentPool(registry[p.pool]).exitFor(op, msg.sender, p);
         snapshot(p.pool);
-        reconcile(k.asset0, extra[0]);
-        reconcile(k.asset1, extra[1]);
+        reconcilePair(k, extra);
         complete(op, 5);
     }
 
@@ -231,8 +249,8 @@ contract PoolManager is Activation, IUser {
         address output = h.assetOut;
         bytes32 id = poolId(input, output, h.feeBps);
         LocalAccount memory l = snapshot(id);
-        if (l.state.status != 1 || l.state.epoch != h.epoch) revert StaleEpoch(id);
-        uint256 side = input == l.state.key.asset0 ? 0 : 1;
+        requireActive(l, id, h.epoch);
+        uint256 side = inputSide(l, input);
         uint256 x = l.state.reserves[side];
         uint256 y = l.state.reserves[1 - side];
         fill.input = exactOut ? P.exactOut(x, y, t.specified, h.feeBps) : t.specified;
@@ -243,20 +261,30 @@ contract PoolManager is Activation, IUser {
         if (exactOut ? fill.input > t.limit : fill.output < t.limit) revert LimitViolation();
         if (input == address(0)) {
             if (msg.value != (exactOut ? t.limit : fill.input)) revert BadPayment();
-            emit AssetFlow(op, msg.sender, address(this), input, msg.value, 0);
+            receivedNative(op);
             fill.refund = msg.value - fill.input;
         } else {
             if (msg.value != 0) revert BadPayment();
             collect(op, input, msg.sender, fill.input);
         }
         HopOrder memory order = HopOrder(h, fill.input, fill.output, exactOut, msg.sender, t.ui, false, 0);
-        executeHop(op, order, id, keccak256(abi.encode(l)));
+        unchanged(id, l);
+        settleHop(op, order, id, l);
         send(op, output, t.recipient, fill.output);
         send(op, address(0), msg.sender, fill.refund);
         reconcile(input, beforeIn);
         reconcile(output, beforeOut);
         emit RoutePaid(op, msg.sender, t.recipient, input, output, fill.input, fill.output, fill.refund);
-        emit JobResult(op, msg.sender, kind, Outcome.Complete);
+        completed(op, kind);
+        automatic(proof);
+    }
+
+    // Claims and successful first seeds share the post-settlement snapshot.
+    function afterClaim() internal override {
+        automatic(openingProof(msg.sender, keccak256(msg.data)));
+    }
+
+    function automatic(Witness memory proof) private {
         emit OptionalResult(proof.routeSeq, optionalWork(proof, 2));
     }
 
@@ -273,18 +301,22 @@ contract PoolManager is Activation, IUser {
     uint256 private constant PARENT_RESERVE = 60000;
 
     function startPublic(address actor, bytes32 context) external returns (Outcome) {
-        if (msg.sender != boundPol || msg.sender.codehash != polHash || !activated || actor == address(0)) {
+        if (!peer() || !activated || actor == address(0)) {
             revert Denied();
         }
-        if (phase != 0 || commitment != 0 || activePool != address(0)) revert BadPhase();
+        requireIdle();
         ++routeSeq;
         return optionalWork(openingProof(actor, context), 3);
+    }
+
+    function peer() private view returns (bool) {
+        return msg.sender == boundPol && msg.sender.codehash == polHash;
     }
 
     function consume(bytes32 ticket) private {
         uint8 mode = uint8(phase);
         if (
-            msg.sender != boundPol || msg.sender.codehash != polHash || (mode != 2 && mode != 3) || ticket == 0
+            !peer() || (mode != 2 && mode != 3) || ticket == 0
                 || ticket != commitment
         ) revert InvalidWitness();
         commitment = 0;
@@ -356,6 +388,8 @@ contract PoolManager is Activation, IUser {
             }
             commitment = bytes32(0);
         }
+        initiatingAsset = address(0);
+        incremental = 0;
         phase = 0;
     }
 

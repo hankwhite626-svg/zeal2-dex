@@ -1,49 +1,21 @@
-# Local validation
+# Draft 10 local validation
 
-The fee allocation candidate was rebuilt independently with pinned tools. Development status remains active development and unaudited; no testnet or mainnet deployment is represented.
+The unchanged optimized Solidity source tree is `cb36a175360581367b3c21c90fce034a75058bb4`. All results here concern local Cancun execution. The reviewed network profile enables paid work only on chain IDs 31337 and 38836.
 
-| Check | Result |
-| --- | --- |
-| Solidity regression tests | 141 passed, 0 failed, 0 skipped (24 suites) |
-| Prior regression coverage | All 139 original test names retained |
-| Additional tests | Fee split fuzz test (1,024 runs); exact capacity edge at all supported fee tiers |
-| Interface selectors and event topics | 42 selectors, 28 topics; unchanged |
-| SDK quote vectors | 40, plus LP rounding checks |
-| Historical posting vectors | 2,193; input quantities unchanged |
-| Independent integer fee checks | 100,000 deterministic cases |
-| Fixture SHA-256 checks | 5 of 5 |
-| Public ABI | Identical to previous candidate |
+| Contract | Observed runtime | Runtime free | Full initcode | Initcode free |
+|---|---:|---:|---:|---:|
+| PoolManager | 23464 | 1112 | 45312 | 3840 |
+| POLManager | 23569 | 1007 | 23830 | 25322 |
+| PriceOracle | 23561 | 1015 | 23808 | 25344 |
+| IndependentPool | 18407 | 6169 | 19214 | 29938 |
+| PoolCreationData | 19087 | 5489 | 19230 | 29922 |
 
-Compiler settings: Solidity 0.8.30, Cancun, via IR, one optimizer run, no metadata hash. Bytecode changes are expected because the fee allocation changed.
+The ordinary Forge suite passed 174 tests with no failures or skips. It includes 13 fuzz tests and two invariants with 8,192 calls each. The SDK passed 40 quote vectors and 2,193 cumulative postings. Both interface and implementation layouts were checked, including 48 selectors and 29 event topics.
 
-| Contract | Previous runtime bytes | Current runtime bytes | Current complete local initcode bytes |
-| --- | ---: | ---: | ---: |
-| PoolManager | 24,130 | 24,154 | 46,117 |
-| POLManager | 23,989 | 23,989 | 24,264 |
-| IndependentPool | 17,908 | 18,010 | 18,986 |
-| PriceOracle | 12,939 | 12,961 | 13,152 |
-| PoolCreationData (nested child) | 18,731 | 18,859 | 19,002 |
+The extended local suite includes 240 price and route comparisons, nine extreme cases, 12 fee combinations, 58 rollback cases, ten threshold checks, 40 fault cases, eight receipt reconstructions, seven entry boundaries and 756 creation gas observations. Of the gas observations, 252 use a separate simulation-only profile. A registration first supplies direct native refill when eligible. A market purchase during that same registration has no separate positive acceptance claim.
 
-Runtime and complete initcode include the actual nested data payload and constructor arguments where applicable. The simulated limits are 24,576 runtime bytes and 49,152 initcode bytes; PoolManager has 422 bytes of runtime headroom and POLManager has 587.
+## Review limits
 
-## Offline signed transaction comparison
+The gas-report run returned 141 passes and 33 failures. The 33 reproduced under call isolation. A zero-price control reproduced 28 failure signatures. Four tests require transient state across calls. One test combines a priced preview and isolated execution. A separate context probe observed the changed price and lifetime. These diagnostics do not turn the instrumented failures into passes.
 
-The same 500 primary swap inputs were executed in each candidate on isolated Cancun VM fixtures. Each run checks sender cash flow against receipt cost, fee conservation and custody, gas credit and reserve reconciliation, and independent liquidity reservations.
-
-| Metric | Previous split | 90/6 candidate |
-| --- | ---: | ---: |
-| Successful primary swaps | 500 | 500 |
-| Median receipt gas | 569,383 | 569,756 |
-| Total primary receipt gas | 291,227,615 | 291,353,798 |
-| Core A permanent deposits | 82 | 82 |
-| Core B permanent deposits | 55 | 56 |
-| Market conversions | 1 | 1 |
-| Minimum free native reserve (iKAS) | 298.922494 | 298.770725 |
-
-These are finite local fixtures, not a guarantee of future work rates or live network billing.
-
-A separate zero-reserve low-income scenario used the same initial ZEAL2 income and one 3,125 iKAS native swap at transaction 101 under a simulated 2,000 Gwei price. Both candidates received a direct refill at transaction 102: 5 iKAS previously, 1.875 iKAS now. The previous candidate first earned a paid credit at transaction 107 and finished with 299.368270 iKAS free. With the new fee split there was no paid credit within 250 swaps; free funds remained 1.875 iKAS, below the conservative 2.8 iKAS cost bound. An otherwise identical new-candidate scenario with a second 3,125 iKAS native swap at transaction 201 first earned paid credit at transaction 203 and finished with 299.367770 iKAS free. All runs preserved custody and reserve reconciliation.
-
-The 6% core POL allocation slows funding relative to the former 12%/16% allocation. If native income is insufficient, optional POL execution may wait indefinitely. No change to the reserve, opening threshold, paid-work criteria, asset ownership, or main swap and LP exits has been introduced.
-
-Actual Galleon sender billing, refunds, deployment limits, long-term network performance and independent security audit remain unverified. Local VM success is not evidence of mainnet readiness.
+Static review remains open. Formal coverage is incomplete. Local tests and bounded assertions do not establish safety for every input, token or network. There is no independent audit, release authorization or network acceptance.

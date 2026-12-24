@@ -1,79 +1,27 @@
 # ZEAL2 DEX
 
-An immutable, permissionless decentralized exchange designed for IGRA with independent liquidity pools, permanent liquidity, and automated protocol-owned liquidity.
+**Draft 10 — Pre-Mainnet Development Candidate**
 
-- **Development status:** Active development
-- **Security status:** Unaudited
-- **Network status:** Testnet preparation
-- **Mainnet status:** Not deployed
+ZEAL2 is a permissionless exchange for independent two-asset pools on IGRA. Each pool holds its own reserves and keeps ordinary withdrawals local. PoolManager handles shared settlement. POLManager and PriceOracle support bounded protocol liquidity operations. There is no administrative upgrade or pause function.
 
-This repository contains the current smart-contract candidate, public interfaces, SDK, regression tests, and reproducible build configuration. It is not a production release. Do not use these contracts to custody real assets.
+Start with the [complete English specification](docs/Draft-10.md). New ordinary pools cost 100 native iKAS above principal. Reopening an existing closed key is exempt. Clients migrating from the old seed interface must append a service flag and verify the registry first.
 
-## Project status
+| Resource | Purpose |
+|---|---|
+| [Architecture](docs/architecture.md) | Custody, immutable bindings and calls |
+| [ABI and event guide](docs/abi/README.md) | Selectors, payloads and receipt reconciliation |
+| [Developer guide](docs/development.md) | Reproducible local build, Python SDK and tests |
+| [Local validation](docs/validation.md) | Results, exclusions and open review |
+| [Initialization](docs/deployment.md) | Constructor inputs and acceptance checks |
+| [Reporting](SECURITY.md) | Responsible disclosure |
+| [License](LICENSE) | Existing MIT terms |
 
-| Milestone | Status |
-| --- | --- |
-| Protocol specification | [Draft 8](docs/specifications/README.md) |
-| Smart contract development | In development |
-| Local regression tests | 141 passed, 0 failed, 0 skipped (source revision [1ee1650](https://github.com/hankwhite626-svg/zeal2-dex/commit/1ee1650a9e664343c71612ca35c6b95fa4245348)) |
-| Testnet validation | Preparation; live validation not yet completed |
-| Independent security audit | Pending |
-| Mainnet deployment | Not deployed |
+## Specification index
 
-The English Markdown specification is maintained in ten chapters. It describes the pinned source revision and acceptance criteria; it is not a completed network validation or audit report.
+[01 Basic Specification](docs/Draft-10.md#01-basic-specification) · [02 Smart Contract Architecture](docs/Draft-10.md#02-smart-contract-architecture) · [03 Mathematical Model](docs/Draft-10.md#03-mathematical-model) · [04 Asset Accounting Model](docs/Draft-10.md#04-asset-accounting-model) · [05 Data Structures](docs/Draft-10.md#05-data-structures) · [06 Contract Interfaces](docs/Draft-10.md#06-contract-interfaces) · [07 POL Automation](docs/Draft-10.md#07-pol-automation) · [08 Security Architecture](docs/Draft-10.md#08-security-architecture) · [09 Testing and Acceptance](docs/Draft-10.md#09-testing-and-acceptance) · [10 Deployment and Initialization](docs/Draft-10.md#10-deployment-and-initialization)
 
-## Protocol
+## Version history
 
-- Independent constant-product liquidity pools; each swap is a single directed hop through PoolManager.
-- Fee tiers: 1%, 0.5%, and 0.2%; core pools use 0.5%. No pool creation fee.
-- Core POL targets native iKAS/ZEAL2 and IGRA/ZEAL2. Optional, bounded automation preserves user swap and independent exit rights.
-- No protocol Router, upgrade administrator, or privileged emergency manager is provided by the candidate.
-- Market execution protections remain in effect. Non-core inventory conversion is not implemented; isolated balances may remain unprocessed indefinitely.
+Draft 8 established the 90/6/2/2 and 90/6/4/0 splits. Draft 9 introduced bounded market work and direct reimbursement. Its revisions separated non-core inventory and output tests, capped actual payments, retained per-call valuation and added creation fee settlement. Draft 10 consolidates the optimized R4 implementation with those rules unchanged. Historical names in tests identify regression scenarios.
 
-### Architecture
-
-```mermaid
-flowchart TD
-    User["Trader or liquidity provider"] --> PM["PoolManager"]
-    PM --> Pool["IndependentPool (one per pool key)"]
-    PM --> POL["POLManager"]
-    POL --> Inventory["Inventory and paid work"]
-    POL --> Oracle["PriceOracle (core pool observations)"]
-    Oracle -. reads .-> Pool
-    POL -. optional settlement .-> PM
-    Inventory --> Core["Core permanent liquidity"]
-    Pool --> LP["Liquidity-share accounting and exits"]
-```
-
-The diagram is a conceptual overview, not an execution call graph. Optional POL work is bounded and does not replace ordinary user swaps or LP exits.
-
-### Trading fee distribution
-
-The percentages below are shares of collected trading fees, not additional swap fees.
-
-| Recipient | UI beneficiary selected | No UI beneficiary |
-| --- | ---: | ---: |
-| All existing liquidity shares, including permanent shares | 90% | 90% |
-| Core protocol-owned liquidity (POL) | 6% | 6% |
-| Pool permanent liquidity (PLL) | 2% | 4% |
-| Selected UI beneficiary | 2% | 0% |
-| **Total** | **100%** | **100%** |
-
-All existing LP shares earn the 90% allocation proportionally. When the UI address is zero, its 2% goes to permanent liquidity in the originating pool. Core POL receives 6% in both cases and targets equal value in the two core pools.
-
-See the [full Draft 8 protocol specification](docs/specifications/README.md), [protocol details](docs/protocol.md), [interfaces](docs/integration-11.8/abi/), and [manager function coverage](docs/testnet-prep/manager-abi.md).
-
-## Build and test
-
-On Linux x86-64 with Bash, curl, Node.js/npm and Python 3, run:
-
-```sh
-./scripts/bootstrap
-./scripts/check
-```
-
-The bootstrap installs pinned tools, verifies their SHA-256 digests, and sets up the Solidity 0.8.30 compiler and Foundry 1.7.1. The check verifies fixtures, ABI, SDK calculations, runtime sizes, and the complete local Solidity regression suite. Foundry uses Cancun, via IR, one optimizer run, and no metadata hash.
-
-The fixture files contain integer arithmetic cases, including historical arithmetic inputs: there are no transaction hashes, sender or recipient fields in the published fixtures. These are local test vectors, not a market-data archive.
-
-Local tests and simulated Galleon profile behavior are not evidence of deployed contracts or real network acceptance. Actual sender billing, refunds, gas, code and initcode limits, deployment, and independent security review remain outstanding.
+This development candidate is unaudited. No deployment or public-network acceptance is asserted.

@@ -28,7 +28,7 @@ library PoolMath {
         return a == 0 ? 0 : (a - 1) / b + 1;
     }
 
-    function checkFee(uint256 f) private pure {
+    function checkFee(uint256 f) internal pure {
         if (f != 20 && f != 50 && f != 100) revert ILog.InvalidKey();
     }
 

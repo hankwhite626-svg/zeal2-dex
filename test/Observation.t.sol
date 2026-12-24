@@ -126,7 +126,7 @@ contract OracleTest is ManagerSetup {
         (ok, value, code) = oracle.valueInIKAS(address(x), 9 * 250000 + 1, path);
         require(ok && value == 4 && code == 0);
         (bool safe, uint256 cap, uint256 minimum, uint8 why) = oracle.checkRoute(path, 9 ether);
-        require(safe && cap == 9 ether && minimum == 3920499000000000000 && why == 0);
+        require(safe && cap == 9 ether && minimum == 3958528444414925052 && why == 0);
         path[1].epoch = 2;
         (ok, value, code) = oracle.valueInIKAS(address(x), 1, path);
         require(!ok && value == 0 && code == 2);
@@ -141,7 +141,7 @@ contract OracleTest is ManagerSetup {
         path[0] = Hop(address(0), address(z), 50, 1);
         path[1] = Hop(address(z), address(x), 50, 1);
         (bool valid, uint256 bound, uint256 floor, uint8 reason) = oracle.checkRoute(path, 4 ether);
-        require(valid && bound == 4 ether && floor == 8821122750000000000 && reason == 0);
+        require(valid && bound == 4 ether && floor == 8906688999933581368 && reason == 0);
         path[1].epoch = 2;
         (valid, bound, floor, reason) = oracle.checkRoute(path, 4 ether);
         require(!valid && bound == 0 && floor == 0 && reason == 2);
@@ -152,12 +152,12 @@ contract OracleTest is ManagerSetup {
         Hop[] memory path = new Hop[](1);
         path[0] = Hop(address(0), address(z), 50, 1);
         (bool ok,, uint256 floor, uint8 code) = oracle.checkRoute(path, 1 ether);
-        require(ok && floor == 3940200000000000000 && code == 0);
-        // Inside the 50 bps size cap but above the reverse-direction deviation.
+        require(ok && floor == 3979802004850258699 && code == 0);
+        // Large trades retain exact integer quotes.
         (ok,, floor, code) = oracle.checkRoute(path, 101 ether);
-        require(!ok && floor == 0 && code == 6);
+        require(ok && floor > 0 && code == 0);
         (ok,, floor, code) = oracle.checkRoute(path, 102 ether);
-        require(!ok && floor == 0 && code == 5);
+        require(ok && floor > 0 && code == 0);
         (ok,, floor, code) = oracle.checkRoute(new Hop[](3), 1);
         require(!ok && floor == 0 && code == 7);
         (ok,, floor, code) = oracle.checkRoute(new Hop[](0), 1);

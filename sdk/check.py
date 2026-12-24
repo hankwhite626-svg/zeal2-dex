@@ -22,7 +22,7 @@ for value in (0, 50, 99, 100, 150, 200, 250, 299, 300, 500, 1000, 2000, 10000):
     assert non_core_preview(value * 10**18) == dict(amount_eligible=value >= 300, execution_eligible=False)
 assert not non_core_preview(300 * 10**18 - 1)['amount_eligible']
 assert all(not non_core_preview(x*10**18)['amount_eligible'] for x in (150,200))
-print('Non-core amount previews checked separately. No independent source is bound.')
+print('Non-core amount previews checked separately. Amount alone cannot certify the route.')
 
 from quotes import paid_limits, pol_output
 assert paid_limits(31337) == (1100 * 10**9, 7 * 10**17)
@@ -56,3 +56,26 @@ for i, (asset, amount, rate, ui, pol, total) in enumerate(rows_of("postings-a", 
     assert total == posted[key]
 assert i + 1 == 2193
 print("Fee allocation and 2193 cumulative posting vectors passed")
+
+from quotes import cost_gate, decode_reimbursement
+U=10**18
+p=2000*10**9
+for v in (54*U-1,54*U,54*U+1):
+    assert cost_gate(p,300*U,v,v)==(v>=54*U)
+assert not cost_gate(p,300*U,20*U,300*U)
+assert not cost_gate(p,300*U,300*U,20*U)
+for fee in (20,50,100):
+    assert pol_output(100,[(100*D,100*D,fee)])==quote(100*D,100*D,fee,100)[1]
+topic=next(r.split()[0] for r in Path('docs/abi/events.tsv').read_text().splitlines()
+           if '\tReimbursed(' in r)
+for sent in (0,1):
+    data='0x'+''.join(f'{x:064x}' for x in [800000,440000,440000*p,sent*440000*p,sent,300*U-sent*440000*p])
+    assert decode_reimbursement([topic,'0x'+'01'*32,'0x'+'00'*31+'01'],data,p)['sent']==bool(sent)
+print("Draft 9 cost, tier and reimbursement vectors passed")
+from quotes import non_core_gates
+for d in (-1, 0, 1):
+    for i, threshold in enumerate([300, 300, 2000]):
+        values = [300*U, 300*U, 2000*U]
+        values[i] = threshold*U+d
+        assert all(non_core_gates(*values)) == (d >= 0)
+print("R2 independent eligibility and output vectors passed")

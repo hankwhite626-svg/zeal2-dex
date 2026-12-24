@@ -27,7 +27,7 @@ library W {
                 || bill.price > PRICE_LIMIT
         ) revert ILog.CapExceeded();
         uint256 maximum = bill.upper * bill.price;
-        if (maximum > free || maximum > bill.useful / 100) revert ILog.NoProgress();
+        if (maximum > free || maximum > bill.useful / 10) revert ILog.NoProgress();
         units = bill.upper * 55 / 100;
         uint256 limit = bill.lower * 90 / 100;
         if (units > limit) units = limit;
@@ -53,8 +53,8 @@ contract WorkCostTest {
     }
 
     function testFuzzLocalMeter(uint32 raw, uint32 proposed) external view {
-        uint256 spent = raw % 1250001;
-        uint256 g = proposed % 700001;
+        uint256 spent = raw % 2500001;
+        uint256 g = proposed % 1375001;
         bool valid =
             spent >= 120000 && 100 * g >= 30 * (spent + 150000) && 100 * g <= 90 * (spent - 120000)
                 && 100 * g <= 90 * (spent * 4 / 5);
@@ -92,7 +92,7 @@ contract WorkCostTest {
     }
 
     function testStrictEconomicAndTransactionLimits() external view {
-        W.Bill memory b = W.Bill(150000, 150000, 1100 gwei, 16.5 ether);
+        W.Bill memory b = W.Bill(150000, 150000, 1100 gwei, 1.65 ether);
         (uint256 g, uint256 q) = W.price(b, 0, 0, 0.165 ether);
         require(g == 82500 && q == 0.09075 ether);
         W.price(b, 300000 - g, 0.3 ether - q, 0.165 ether);

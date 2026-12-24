@@ -104,7 +104,7 @@ abstract contract ManagerSetup {
     function config(bool active) internal view {
         (bool ok, bytes memory result) = address(m).staticcall(abi.encodeCall(m.protocolConfig, ()));
         bytes memory expected = abi.encode(
-            bindings.pol, bindings.oracle, x, z, active, a, b, plan.amounts, 300 ether, block.chainid == 31337 || block.chainid == 38836, uint256(1250000), block.chainid == 31337 ? uint256(1100 gwei) : block.chainid == 38836 ? 2000 gwei : 0, uint256(700000), block.chainid == 31337 ? uint256(0.7 ether) : block.chainid == 38836 ? 1.4 ether : 0, uint64(0)
+            bindings.pol, bindings.oracle, x, z, active, a, b, plan.amounts, 300 ether, block.chainid == 31337 || block.chainid == 38836, uint256(2500000), block.chainid == 31337 ? uint256(1100 gwei) : block.chainid == 38836 ? 2000 gwei : 0, uint256(700000), block.chainid == 31337 ? uint256(0.7 ether) : block.chainid == 38836 ? 1.4 ether : 0, uint64(0)
         );
         require(ok && result.length == 18 * 32 && keccak256(result) == keccak256(expected));
     }
@@ -119,8 +119,8 @@ abstract contract ManagerSetup {
             vm.computeCreateAddress(address(m), 2).code.length == 0
                 && vm.computeCreateAddress(address(m), 3).code.length == 0
         );
-        (uint256 free, uint256 due,) = m.gasAccount(address(this));
-        require(free == 0 && due == 0);
+        (uint256 free,) = m.gasReserve();
+        require(free == 0);
     }
 
     function expect(bytes4 selector) internal {
@@ -172,7 +172,7 @@ contract LaunchTest is ManagerSetup {
 
     function testBeforeActivation() external {
         expect(ILog.BadPhase.selector);
-        m.seedPool{value: 1000}(seed(100));
+        m.seedPool{value: 100 ether + (1000)}(seed(100), false);
         expect(ILog.BadPhase.selector);
         m.swapExactIn{value: 100}(trade(50, false, 100, 1));
         untouched();
@@ -241,8 +241,8 @@ contract LaunchTest is ManagerSetup {
         }
         require(m.poolAddress(a).balance == 100 && z.balanceOf(m.poolAddress(a)) == 400);
         require(x.balanceOf(m.poolAddress(b)) == 900 && z.balanceOf(m.poolAddress(b)) == 1600);
-        (uint256 free, uint256 due, uint256 target) = m.gasAccount(address(this));
-        require(free == 300 ether && due == 0 && target == free);
+        (uint256 free, uint256 target) = m.gasReserve();
+        require(free == 300 ether && target == free);
         address[3] memory assets = [address(0), address(x), address(z)];
         for (uint256 i; i < 3; i++) {
             (uint256 actual, uint256 ticks, uint256 extra, bool covered) = m.custody(assets[i]);
@@ -261,10 +261,10 @@ contract LaunchTest is ManagerSetup {
         launch();
         Seed memory s = seed(50);
         expect(ILog.InvalidKey.selector);
-        m.seedPool{value: 1000}(s);
+        m.seedPool{value: 100 ether + (1000)}(s, false);
         s.key = IIndependentPool(m.poolAddress(b)).account(address(0)).state.key;
         expect(ILog.InvalidKey.selector);
-        m.seedPool(s);
+        m.seedPool{value: 100 ether}(s, false);
         checkLaunch();
     }
 }
@@ -278,7 +278,7 @@ contract SettlementTest is ManagerSetup {
         launch();
         z.mint(address(this), 1000000);
         z.approve(address(m), 1000000);
-        (id,,) = m.seedPool{value: 1000}(seed(20));
+        (id,,) = m.seedPool{value: 100 ether + (1000)}(seed(20), false);
         pool = IIndependentPool(m.poolAddress(id));
     }
 
@@ -303,7 +303,7 @@ contract SettlementTest is ManagerSetup {
         uint16[7] memory bad = [uint16(0), 1, 5, 19, 21, 101, 65535];
         for (uint256 i; i < bad.length; ++i) {
             expect(ILog.InvalidKey.selector);
-            m.seedPool{value: 1000}(seed(bad[i]));
+            m.seedPool{value: 100 ether + (1000)}(seed(bad[i]), false);
         }
     }
 
@@ -316,11 +316,11 @@ contract SettlementTest is ManagerSetup {
         bytes32 fresh = m.poolId(address(0), address(z), 100);
         for (uint256 i; i < 2; i++) {
             expect(ILog.InvalidKey.selector);
-            m.seedPool{value: 1000}(seed(100));
+            m.seedPool{value: 100 ether + (1000)}(seed(100), false);
             require(m.poolAddress(fresh) == address(0) && vm.getNonce(address(m)) == nonce);
             require(vm.computeCreateAddress(address(m), nonce).code.length == 0);
             require(z.allowance(address(this), address(m)) == allowance && z.balanceOf(address(this)) == tokens);
-            require(address(this).balance == funds && address(m).balance == 300 ether);
+            require(address(this).balance == funds && address(m).balance == 400 ether);
         }
         Fill memory f = m.swapExactIn{value: 100}(trade(20, false, 100, 90));
         require(f.input == 100 && f.output == 90 && f.refund == 0);
@@ -328,10 +328,10 @@ contract SettlementTest is ManagerSetup {
         LocalAccount memory l = pool.account(address(this));
         require(l.state.reserves[0] == 274995000 && l.state.reserves[1] == 227500000);
         require(l.current[0] == 1000 && l.tags[0] == 246000);
-        require(m.uiCredit(address(this), address(0)) == 1000 && m.unbatched(address(0)) == 3000);
+        require(m.uiCredit(address(this), address(0)) == 1000 && m.unbatched(address(0)) == 100 ether * 250000 + 3000);
         require(address(pool).balance == 1099);
         (uint256 actual, uint256 ticks, uint256 extra, bool covered) = m.custody(address(0));
-        require(covered && extra == 0 && actual == 300 ether + 1 && ticks == actual * 250000);
+        require(covered && extra == 0 && actual == 400 ether + 1 && ticks == actual * 250000);
         pool.exitSelf(Exit(id, 1, 1000, [uint256(1099), 910], false, address(this), END));
         l = pool.account(address(this));
         require(
@@ -341,9 +341,9 @@ contract SettlementTest is ManagerSetup {
         require(address(pool).balance == 0 && z.balanceOf(address(pool)) == 0);
         Seed memory reopen = seed(20);
         reopen.previousEpoch = 1;
-        (, uint64 epoch,) = m.seedPool{value: 1000}(reopen);
+        (, uint64 epoch,) = m.seedPool{value: 1000}(reopen, false);
         require(epoch == 2 && m.poolAddress(id) == address(pool) && data.code.length == 0);
-        require(pool.account(address(this)).prior[0] == 246000 && m.unbatched(address(0)) == 3000);
+        require(pool.account(address(this)).prior[0] == 246000 && m.unbatched(address(0)) == 100 ether * 250000 + 3000);
         require(m.uiCredit(address(this), address(0)) == 1000 && vm.getNonce(address(m)) == nonce);
     }
 
@@ -371,7 +371,7 @@ contract SettlementTest is ManagerSetup {
             z.balanceOf(address(m)) == 1 && m.uiCredit(address(this), address(z)) == 1000
                 && m.unbatched(address(z)) == 3000
         );
-        require(address(m).balance == 300 ether && address(pool).balance == 910);
+        require(address(m).balance == 400 ether && address(pool).balance == 910);
     }
 
     function testLiquidityAndOwner() external {
@@ -397,7 +397,7 @@ contract SettlementTest is ManagerSetup {
         uint256 funds = address(this).balance;
         uint256 allowance = z.allowance(address(this), address(m));
         vm.expectRevert(abi.encodeWithSelector(ILog.TransferMismatch.selector, address(z)));
-        m.seedPool{value: 1000}(seed(100));
+        m.seedPool{value: 100 ether + (1000)}(seed(100), false);
         require(
             m.poolAddress(fresh) == address(0) && address(this).balance == funds
                 && z.allowance(address(this), address(m)) == allowance
@@ -416,17 +416,17 @@ contract ManagerBoundaryTest is ManagerSetup {
     function testUIClaimAfterCreationLoss() external {
         Seed memory s = seed(100);
         s.amounts = [uint256(100000), 100000];
-        m.seedPool{value: 100000}(s);
+        m.seedPool{value: 100 ether + (100000)}(s, false);
         vm.etch(data, hex"00");
         m.swapExactIn{value: 6000}(trade(100, false, 6000, 1));
         require(m.uiCredit(address(this), address(0)) == 300000);
         uint256 before = address(this).balance;
         require(m.claimUI(address(0)) == 1 && address(this).balance == before + 1);
-        require(m.uiCredit(address(this), address(0)) == 50000 && m.unbatched(address(0)) == 900000);
+        require(m.uiCredit(address(this), address(0)) == 50000 && m.unbatched(address(0)) == 100 ether * 250000 + 900000);
         expect(ILog.NoProgress.selector);
         m.claimUI(address(0));
-        expect(ILog.NoProgress.selector);
-        m.claimGas();
+        (bool available,) = address(m).call(abi.encodeWithSignature("claimGas()"));
+        require(!available);
     }
 
     function testUnauthorizedEnvelopesAndExpiredTerms() external {
@@ -439,23 +439,23 @@ contract ManagerBoundaryTest is ManagerSetup {
         require(!ok);
         s.deadline = 0;
         expect(ILog.Expired.selector);
-        m.seedPool{value: 1000}(s);
+        m.seedPool{value: 100 ether + (1000)}(s, false);
         require(m.poolAddress(keccak256(abi.encode(s.key))) == address(0));
     }
 
     function testNativeShortfallCannotUseAttachedFunds() external {
-        m.seedPool{value: 1000}(seed(100));
-        vm.deal(address(m), 300 ether - 1);
+        m.seedPool{value: 100 ether + (1000)}(seed(100), false);
+        vm.deal(address(m), 400 ether - 1);
         vm.expectRevert(abi.encodeWithSelector(ILog.InsufficientBacking.selector, address(0)));
         m.swapExactIn{value: 100}(trade(100, false, 100, 1));
-        require(address(m).balance == 300 ether - 1 && m.unbatched(address(0)) == 0);
+        require(address(m).balance == 400 ether - 1 && m.unbatched(address(0)) == 100 ether * 250000 + 0);
     }
 
     function testFuzzManagerSwap(uint32 raw, bool ui) external {
         uint256 input = 2 + uint256(raw) % 10000;
         Seed memory s = seed(100);
         s.amounts = [uint256(100000), 100000];
-        (bytes32 id,,) = m.seedPool{value: 100000}(s);
+        (bytes32 id,,) = m.seedPool{value: 100 ether + (100000)}(s, false);
         Trade memory t = trade(100, false, input, 1);
         if (!ui) t.ui = address(0);
         Fill memory f = m.swapExactIn{value: input}(t);
@@ -468,10 +468,10 @@ contract ManagerBoundaryTest is ManagerSetup {
         );
         require(l.current[0] == input * (ui ? 50 : 100));
         require(
-            m.unbatched(address(0)) == input * 150
+            m.unbatched(address(0)) == 100 ether * 250000 + input * 150
                 && m.uiCredit(address(this), address(0)) == (ui ? input * 50 : 0)
         );
-        require((address(m).balance - 300 ether) * 250000 == input * (ui ? 200 : 150) + l.tags[0]);
-        require(m.poolAddress(id).balance + address(m).balance == 300 ether + 100000 + input);
+        require((address(m).balance - 400 ether) * 250000 == input * (ui ? 200 : 150) + l.tags[0]);
+        require(m.poolAddress(id).balance + address(m).balance == 400 ether + 100000 + input);
     }
 }

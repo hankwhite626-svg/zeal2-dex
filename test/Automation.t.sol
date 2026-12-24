@@ -80,7 +80,8 @@ contract WorkObserver {
             return Outcome.Deferred;
         }
         if (mode == 7) {
-            denied(abi.encodeCall(m.claimGas, ()));
+            (bool exists,) = msg.sender.call(abi.encodeWithSignature("claimGas()"));
+            require(!exists);
             denied(abi.encodeCall(m.claimUI, (address(0))));
             denied(abi.encodeCall(m.fundPool, (bytes32(0))));
             Trade memory t =
@@ -97,6 +98,7 @@ contract WorkObserver {
 }
 
 contract AutomationTest is ManagerSetup {
+    uint256 constant CREATION = 100 ether * 250000;
     RecordVm constant logs = RecordVm(address(vm));
     WorkObserver observer;
 
@@ -107,7 +109,7 @@ contract AutomationTest is ManagerSetup {
         z.approve(address(m), 200000);
         Seed memory s = seed(20);
         s.amounts = [uint256(100000), 100000];
-        m.seedPool{value: 100000}(s);
+        m.seedPool{value: 100 ether + (100000)}(s, false);
         // Fault injection only. Replace the bound marker after launch.
         vm.etch(bindings.pol, type(WorkObserver).runtimeCode);
         observer = WorkObserver(bindings.pol);
@@ -131,10 +133,11 @@ contract AutomationTest is ManagerSetup {
         logs.recordLogs();
         m.swapExactIn{value: 100}(t);
         result(Outcome.Complete);
-        require(observer.calls() == 1 && observer.seen() == 0 && observer.live() == 3000);
+        require(observer.calls() == 1 && observer.seen() == CREATION + 0 && observer.live() == CREATION + 3000);
         uint256 seq = observer.seq();
         address[3] memory candidates;
         uint256[3] memory empty;
+        empty[0] = CREATION;
         candidates[1] = address(x);
         candidates[2] = address(z);
         bytes32 context = keccak256(abi.encodeCall(IUser.swapExactIn, (t)));
@@ -142,7 +145,7 @@ contract AutomationTest is ManagerSetup {
         require(observer.digest() == keccak256(abi.encode(w)));
         m.swapExactIn{value: 100}(t);
         require(
-            observer.calls() == 2 && observer.seen() == 3000 && observer.live() == 6000 && observer.seq() == seq + 1
+            observer.calls() == 2 && observer.seen() == CREATION + 3000 && observer.live() == CREATION + 6000 && observer.seq() == seq + 1
         );
         require(m.uiCredit(address(this), address(0)) == 2000);
     }
@@ -157,12 +160,13 @@ contract AutomationTest is ManagerSetup {
         second.approve(address(m), 1100);
         Seed memory s = seed(20);
         s.key = Key(address(first), address(second), 20);
-        m.seedPool(s);
+        m.seedPool{value: 100 ether}(s, false);
         Trade memory t = trade(20, false, 100, 1);
         t.hop = Hop(address(second), address(first), 20, 1);
         m.swapExactIn(t);
         address[3] memory assets;
         uint256[3] memory empty;
+        empty[0] = 2 * CREATION;
         assets[1] = address(x);
         assets[2] = address(z);
         bytes32 context = keccak256(abi.encodeCall(IUser.swapExactIn, (t)));
@@ -179,12 +183,12 @@ contract AutomationTest is ManagerSetup {
             Fill memory f = m.swapExactIn{value: 100}(trade(20, false, 100, 1));
             result(Outcome.Skipped);
             require(f.output > 0 && z.balanceOf(address(this)) == tokens + f.output);
-            require(m.unbatched(address(0)) == 3000 * i && m.uiCredit(address(this), address(0)) == 1000 * i);
+            require(m.unbatched(address(0)) == CREATION + 3000 * i && m.uiCredit(address(this), address(0)) == 1000 * i);
             if (i <= 3) require(observer.calls() == 0);
         }
         observer.setMode(0);
         m.swapExactIn{value: 100}(trade(20, false, 100, 1));
-        require(observer.seen() == 18000 && observer.live() == 21000);
+        require(observer.seen() == CREATION + 18000 && observer.live() == CREATION + 21000);
     }
 
     function testLowParentGasSkipsChild() external {
@@ -202,9 +206,8 @@ contract AutomationTest is ManagerSetup {
             result(Outcome.Complete);
             require(observer.calls() == i + 1);
         }
-        (uint256 free, uint256 due,) = m.gasAccount(address(this));
-        (, uint256 childDue,) = m.gasAccount(address(observer));
-        require(free == 300 ether && due == 0 && childDue == 0);
+        (uint256 free,) = m.gasReserve();
+        require(free == 300 ether);
     }
 
     function testChangedRuntimeCannotDebitWithCorrectTicket() external {
@@ -213,19 +216,46 @@ contract AutomationTest is ManagerSetup {
             logs.recordLogs();
             m.swapExactIn{value: 100}(trade(20, false, 100, 1));
             result(Outcome.Deferred);
-            require(m.unbatched(address(0)) == 3000 * i && observer.calls() == i);
+            require(m.unbatched(address(0)) == CREATION + 3000 * i && observer.calls() == i);
         }
     }
 
     function testOuterRevertIncludesOptionalEffects() external {
-        m.seedPool{value: 1000}(seed(100));
+        m.seedPool{value: 100 ether + (1000)}(seed(100), false);
         ExternalCaller caller = new ExternalCaller();
         expect(ExternalCaller.AggregateLimit.selector);
         caller.compose{value: 100}(m, z, type(uint256).max);
-        require(observer.calls() == 0 && m.unbatched(address(0)) == 0);
+        require(observer.calls() == 1 && m.unbatched(address(0)) == 2 * CREATION);
         caller.compose{value: 100}(m, z, 1);
-        require(observer.calls() == 2 && observer.actor() == address(caller) && observer.seen() == 3000);
-        (uint256 free, uint256 due,) = m.gasAccount(address(caller));
-        require(free == 300 ether && due == 0);
+        require(observer.calls() == 3 && observer.actor() == address(caller) && observer.seen() == 2 * CREATION + 3000);
+        (uint256 free,) = m.gasReserve();
+        require(free == 300 ether);
+    }
+
+    function testClaimIsolationAndZeroSkip() external {
+        for (uint8 mode = 1; mode <= 7; mode++) {
+            observer.setMode(0);
+            m.swapExactIn{value: 25001}(trade(20, false, 25001, 1));
+            uint256 prior = m.uiCredit(address(this), address(0));
+            uint256 wallet = address(this).balance;
+            observer.setMode(mode);
+            logs.recordLogs();
+            require(m.claimUI(address(0)) == 1 && address(this).balance == wallet + 1);
+            result(mode == 7 ? Outcome.Complete : Outcome.Skipped);
+            require(m.uiCredit(address(this), address(0)) == prior - 250000);
+            uint256 calls = observer.calls();
+            expect(ILog.NoProgress.selector);
+            m.claimUI(address(0));
+            require(observer.calls() == calls);
+        }
+    }
+
+    function testClaimLowGas() external {
+        m.swapExactIn{value: 25001}(trade(20, false, 25001, 1));
+        uint256 calls = observer.calls();
+        logs.recordLogs();
+        require(m.claimUI{gas: 200000}(address(0)) == 1);
+        result(Outcome.Skipped);
+        require(observer.calls() == calls && m.uiCredit(address(this), address(0)) == 10);
     }
 }

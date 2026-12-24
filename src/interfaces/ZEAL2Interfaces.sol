@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.30;
 
-// ZEAL2 DEX | Stage 06 | Independent pools, Draft 6
+// ZEAL2 DEX | Draft 9 local candidate
 // Wire definitions only. Stage 05 defines record ownership, storage and units.
 // One external base unit is 250,000 ticks. Never mix base units, ticks and LP shares.
-// Gas metering parameters and credit eligibility belong to Stage 07.
+// Use gasReserve and Reimbursed for native payments.
 
 /// @notice Canonical asset order. Only asset fields may identify native iKAS with address(0).
 struct Key {
@@ -131,7 +131,9 @@ interface IUser {
     function swapExactOut(Trade calldata t) external payable returns (Fill memory);
 
     /// @notice Seed an absent or closed ordinary pool with fresh principal. Reject active and reserved keys.
-    function seedPool(Seed calldata s)
+    /// @dev A new ID requires 100 native coins above principal. Service mode pays the direct sender half.
+    /// Closed IDs require principal only and ignore the service flag.
+    function seedPool(Seed calldata s, bool service)
         external payable returns (bytes32 id, uint64 epoch, uint128 minted);
 
     /// @notice Collect the verified costs within both maxima and issue ordinary shares to the authorized recipient.
@@ -146,6 +148,8 @@ interface IUser {
 
 /// @notice PoolManager reads. Pin every multi-page query to one canonical block.
 interface IViews {
+    function neighbor(address token, uint256 index) external view returns (bytes32 item, uint256 count);
+    function availableIncome(address token) external view returns (uint256);
     /// @notice Expose immutable bindings, activation, seed commitments and payment settings and the last successful conversion timestamp.
     function protocolConfig()
         external view
@@ -186,10 +190,7 @@ interface IViews {
     /// @notice Return the fixed registered pool or zero if absent. Query its local views at the same block.
     function poolAddress(bytes32 id) external view returns (address);
 
-    /// @notice Return available reserve, approved unpaid amount for this payee and reserve target in native base units.
-    function gasAccount(address payee)
-        external view returns (uint256 freeBase, uint256 dueBase, uint256 targetBase);
-
+    function gasReserve() external view returns (uint256 freeBase, uint256 targetBase);
 
     /// @notice Return POL income not yet committed.
     function unbatched(address asset) external view returns (uint256 ticks);
@@ -292,7 +293,7 @@ interface ILog {
     event TagChanged(bytes32 indexed id, address indexed asset, uint32 beforeTicks, uint32 afterTicks, uint256 base, bool toPool);
     event GroupOpen(bytes32 indexed operation, uint8 triggerKind);
 
-    /// @notice A claim pays its verified beneficiary. UI credit and gas reimbursement use separate kinds.
+    /// @notice UI only. Kind zero identifies whole UI credit.
     event Claimed(
         address indexed owner,
         address indexed asset,
@@ -311,15 +312,8 @@ interface ILog {
     event Debited(bytes32 indexed operation,uint8 indexed core,uint256 left,uint256 zeal);
     event Refilled(bool indexed fromProcessing,uint256 base,uint256 freeAfter);
 
-    /// @notice An approval moves available native funding into a payable. A later claim settles that payable.
-    event GasCredit(
-        bytes32 indexed job,
-        address indexed payee,
-        uint256 units,
-        uint256 cost,
-        uint256 freeAfter,
-        uint256 dueAfter
-    );
+    event Reimbursed(bytes32 indexed job, address indexed payer, uint256 measured, uint256 units,
+        uint256 calculated, uint256 actual, bool sent, uint256 freeAfter);
 
     event CustodyState(address indexed asset, uint256 observedBase, uint256 assignedTicks);
 
@@ -365,10 +359,6 @@ interface IPoolManager is IUser, IViews, ILog, ISettlement {
     /// @notice Pay only whole units to the calling beneficiary and retain the fractional remainder.
     function claimUI(address asset) external returns (uint256 base);
 
-    /// @notice Pay an approved native claim to the calling beneficiary. Preserve it on failure.
-    function claimGas() external returns (uint256 base);
-
-
     /// @notice Fixed POLManager only. Require idle state and capture a new independent opening.
     function startPublic(address actor, bytes32 context) external returns (Outcome);
 
@@ -401,8 +391,13 @@ interface IPOLManager is ILog {
     function runBounded(Witness calldata proof) external returns (Outcome result);
 }
 
-/// @notice Read-only price and route checks. An invalid result supplies no executable bound.
+struct Leg { Hop hop; uint256 price; uint256 x; uint256 y; }
 interface IPriceOracle {
+    function validate(Hints calldata hints) external view;
+    event Page(address indexed token, uint256 next, uint256 first, uint256 second, uint256 probes, bytes32 winner);
+    function readLeg(bytes32 id,address input) external view returns(Leg memory l);
+    function discover(uint256 budget) external;
+    function reprice(uint256 budget) external view returns(WorkData.Request memory job,uint256 lower);
     /// @notice Canonical anchor and bridge Q128 prices plus reserve, ZEAL and supply for each core.
     function allocation() external view returns(uint256 anchor,uint256 bridge,uint128[6] memory pairs);
 
@@ -414,7 +409,7 @@ interface IPriceOracle {
     function valueInIKAS(address asset, uint256 ticks, Hop[] calldata path)
         external view returns (bool valid, uint256 baseDown, uint8 reason);
 
-    /// @notice Return the safe input bound and minimum output. Requote when the executable size changes.
+    /// @notice Return the requested size and exact AMM output after pre-trade checks.
     function checkRoute(Hop[] calldata path, uint256 amountIn)
         external view returns (bool valid, uint256 maxSafeInput, uint256 minOutput, uint8 reason);
 }
@@ -446,6 +441,7 @@ interface IIndependentPool is ILog {
     event LocalBacking(address indexed asset, uint256 actualBase, uint256 assignedBase, uint32 tag);
 
     /// @notice Return core reserves, supply and the 1800-second boundary with two verified interior times.
+    function legWindow(bytes32 expected, address input) external view returns(Hop memory hop,uint128[2] memory reserves,Sample memory cursor,Sample memory first,uint64 latest);
     function coreWindow(bytes32 expected) external view returns(uint128[3] memory info,Sample memory cursor,Sample memory first,uint64 latest);
     /// @notice Read state, ordinary shares, pending PLL and tags. Check the key and epoch before using the result.
     function account(address owner) external view returns (LocalAccount memory);
