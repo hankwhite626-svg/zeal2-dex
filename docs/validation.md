@@ -16,9 +16,15 @@ The extended local suite includes 240 price and route comparisons, nine extreme 
 
 ## Review limits
 
-The gas-report run returned 141 passes and 33 failures. The 33 reproduced under call isolation. A zero-price control reproduced 28 failure signatures. Four tests require transient state across calls. One test combines a priced preview and isolated execution. A separate context probe observed the changed price and lifetime. These diagnostics do not turn the instrumented failures into passes.
+The gas-report run returned 141 passes and 33 failures. The same 33 reproduced under call isolation. A zero-price control reproduced 28 failure signatures; four tests require transient state across calls, and one combines a priced preview with isolated execution. A separate context probe observed the changed gas price and transient-state lifetime. All 33 passed in ordinary execution with full traces. The engineering review accepted the per-test attribution to the differing test contexts, using ordinary execution as the primary functional acceptance mode. The original instrumented failures remain recorded; they are not reported as passes.
 
-Static review remains open. Formal coverage is incomplete. Local tests and bounded assertions do not establish safety for every input, token or network. There is no independent audit, release authorization or network acceptance.
+## Engineering review status
+
+The final local Slither scan contained 263 detector records. All records received a detector-specific local engineering disposition, including 41 prioritized high and medium records reviewed with additional source and test evidence. These are scanner records, not 263 confirmed vulnerabilities or fixes. Nine additional review-only defensive and arithmetic tests passed in an isolated local harness, including two fuzz tests of 1,024 cases each. Six detailed review traces also passed. The review harnesses and private evidence are separate from the published candidate and its ordinary 174-test suite.
+
+The previously timed-out native Halmos assertions for `check_cost` and `check_rate` passed using cvc5-int with their original input domains and no added loop bounds. `check_rate` also passed with Bitwuzla. These are results for the stated assertions, not complete formal verification of the protocol.
+
+An independent review of the archived local engineering evidence accepted the classifications, context attribution, and original assertion results for an unaudited development candidate. It did not independently rerun the toolchain or establish every cross-contract path. Full formal coverage, independent professional security audit, arbitrary external token behavior, target-network acceptance, and deployment approval remain outstanding. Publication of source code does not authorize funding, initialization, testnet deployment, or mainnet deployment.
 
 ## Local equivalence checks
 
